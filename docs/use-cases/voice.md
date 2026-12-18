@@ -1,6 +1,6 @@
 # Voice
 
-Modules: [tui/voice](../modules/tui/voice/README.md), [mobile](../modules/mobile/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [tui/voice](../modules/tui/voice/README.md), [mobile](../modules/mobile/README.md) · Verified: 2026-12-18 @ 95f63c6
 
 ## Who and why
 
@@ -40,7 +40,7 @@ or run until the user says so.
    device token and the gateway limits, then forwards the multipart body to Groq Whisper on the
    server's key. The cost is estimated per minute from the file size and metered like any gateway call
    ([Model calls and usage](model-calls-and-usage.md)).
-7. **Wake word** (optional, `voice.wake.enabled`). After `jarvis wake models` downloads the
+7. **Wake word** (optional, `voice.wake.enabled`). After `jarvis wake models` (or `/wake-models` in the TUI) downloads the
    openWakeWord models, a worker process listens to the microphone and scores every 80 ms chunk
    locally. When the score passes `threshold` for `frames` chunks in a row, it plays the `attention`
    earcon and starts recording, exactly as ctrl+s would. Audio leaves the machine only after the

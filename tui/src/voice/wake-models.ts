@@ -109,3 +109,23 @@ export async function fetchWakeModels(
   }
   return { fetched, errors }
 }
+
+/**
+ * `jarvis wake models` and `/wake-models`: fetches what is missing and reports each step
+ * through `say`. Returns false when something is still missing afterwards.
+ */
+export async function downloadWakeModels(
+  phrase: string,
+  say: (line: string, level?: "info" | "error") => void,
+): Promise<boolean> {
+  const { fetched, errors } = await fetchWakeModels(phrase, (line) => say(line))
+  say(fetched.length > 0 ? `fetched ${fetched.length} model(s) into ${wakeModelDir}` : "models already present")
+  for (const error of errors) say(`warning: ${error}`, "error")
+  const missing = missingWakeModels(phrase)
+  if (missing.length > 0) {
+    say(`still missing: ${missing.join(", ")}`, "error")
+    return false
+  }
+  say(`"${phrase}" is ready — set voice.wake.enabled to turn it on`)
+  return true
+}

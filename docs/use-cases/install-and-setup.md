@@ -1,6 +1,6 @@
 # Install and setup
 
-Modules: [tui/cli](../modules/tui/cli/README.md), [tui/config](../modules/tui/config/README.md), [tui/extensions](../modules/tui/extensions/README.md), [tui/engineering](../modules/tui/engineering/README.md), [web/frontend-shell](../modules/web/frontend-shell/README.md), [web/database](../modules/web/database/README.md), [`k8s/`](../../k8s/README.md) · Verified: 2026-10-16 @ a86e287
+Modules: [tui/cli](../modules/tui/cli/README.md), [tui/config](../modules/tui/config/README.md), [tui/extensions](../modules/tui/extensions/README.md), [tui/engineering](../modules/tui/engineering/README.md), [web/frontend-shell](../modules/web/frontend-shell/README.md), [web/database](../modules/web/database/README.md), [`k8s/`](../../k8s/README.md) · Verified: 2026-12-18 @ 95f63c6
 
 ## Who and why
 
@@ -69,13 +69,13 @@ drawing daemon.
     merge, arrays and scalars replace. `{env:NAME}`, `{secret:name}` and `{file:path}` are substituted.
     The schema is strict, so an unknown key is an error that names its path. Keys typed into the
     wizard go to `secrets.json` (mode 600), and the config only holds `{secret:…}` references.
-    `jarvis config` lists what loaded.
+    `jarvis config` (or `/config` in the TUI) lists what loaded.
 13. **Trust.** A repo's `jarvis.jsonc` and `.jarvis/` (permissions, MCP commands, plugins and tools that
     are code) load only after `jarvis trust` (or `/trust` in the TUI) adds it to `~/.config/jarvis/trusted.json`. Until then the TUI
     says what it skipped. Instruction files such as `AGENTS.md` still load: they are text, not code.
 14. **Editor schema.** `tui/jarvis.schema.json` is generated from the zod schema with `bun run schema`.
     Never edit it by hand (AGENTS.md rule 5).
-15. **Extensions.** `jarvis init` scaffolds `.jarvis/` with an example agent, command, skill, tool and
+15. **Extensions.** `jarvis init` (or `/init` in the TUI) scaffolds `.jarvis/` with an example agent, command, skill, tool and
     plugin, and makes the directory a code project. Each kind is discovered in `~/.config/jarvis/<kind>/`
     and every trusted `.jarvis/<kind>/`. The nearest copy wins.
     - **Custom commands**: `commands/<name>.md` becomes `/<name>`. Its body is a prompt, and `$ARGUMENTS`

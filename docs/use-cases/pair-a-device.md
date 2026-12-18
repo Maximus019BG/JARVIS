@@ -1,6 +1,6 @@
 # Pair a device
 
-Modules: [web/devices-and-pairing](../modules/web/devices-and-pairing/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [web/devices-and-pairing](../modules/web/devices-and-pairing/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-12-18 @ 95f63c6
 
 ## Who and why
 A user who wants a machine (a laptop running the TUI, a Pi over SSH, a worker box) to talk to
@@ -47,7 +47,8 @@ authorization grant. Nothing is granted until a signed-in human approves.
 **Manage devices** (`/app/settings` → Devices). The table shows each device with its platform, token
 prefix, access ("All blueprints · write", "2 blueprints · read", "No access") and liveness ("polling
 now" if seen in the last 60 s). The menu edits access (grants and scopes together) or revokes the device.
-`jarvis device` prints the local pairing. `jarvis unpair -y` deletes only the local file.
+`jarvis device` (or `/device` in the TUI) prints the local pairing. `jarvis unpair -y` (or `/unpair`,
+then `/unpair yes` to confirm) deletes only the local file.
 
 ## Business rules
 - **Code lifetime:** 10 minutes (`CODE_TTL_MS`). **Poll interval:** 5 s (`POLL_INTERVAL_SECONDS`).

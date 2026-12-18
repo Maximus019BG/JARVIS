@@ -87,46 +87,31 @@ export async function pair(options: {
  * existed. Silently revoking from here would destroy that trail from the least
  * authenticated end. So this says plainly that the token is still live.
  */
-export function unpair(options: { yes?: boolean } = {}): void {
+export function unpair(options: { yes?: boolean; confirmWith?: string } = {}): string {
   const credentials = readCredentials()
-  if (!credentials) {
-    process.stdout.write("not paired — nothing to undo\n")
-    return
-  }
+  if (!credentials) return "not paired — nothing to undo"
   if (!options.yes) {
-    process.stdout.write(
-      `this will forget ${credentials.deviceId} on this machine.\n` +
-        "run `jarvis unpair -y` to confirm.\n",
-    )
-    return
+    return `this will forget ${credentials.deviceId} on this machine.\nrun \`${options.confirmWith ?? "jarvis unpair -y"}\` to confirm.`
   }
   rmSync(credentialsPath, { force: true })
-  process.stdout.write(
-    [
-      `unpaired ${credentials.deviceId} — ${credentialsPath} removed`,
-      "",
-      "its token is still valid on the server. Revoke it under Settings → Devices at",
-      `  ${credentials.baseUrl}/app/settings`,
-      "",
-    ].join("\n"),
-  )
+  return [
+    `unpaired ${credentials.deviceId} — ${credentialsPath} removed`,
+    "",
+    "its token is still valid on the server. Revoke it under Settings → Devices at",
+    `  ${credentials.baseUrl}/app/settings`,
+  ].join("\n")
 }
 
-export function showDevice(): void {
+export function showDevice(): string {
   const credentials = readCredentials()
-  if (!credentials) {
-    process.stdout.write("not paired — run `jarvis pair`, or /pair inside jarvis\n")
-    return
-  }
-  process.stdout.write(
-    [
-      `device      ${credentials.deviceId}`,
-      `name        ${credentials.name ?? "—"}`,
-      `cloud       ${credentials.baseUrl}`,
-      `workstation ${credentials.workstationId}`,
-      `token       ${credentials.token.slice(0, 10)}… (stored in ${credentialsPath})`,
-      "",
-      "manage this device's blueprint access in the web app under Settings → Devices.",
-    ].join("\n") + "\n",
-  )
+  if (!credentials) return "not paired — run `jarvis pair`, or /pair inside jarvis"
+  return [
+    `device      ${credentials.deviceId}`,
+    `name        ${credentials.name ?? "—"}`,
+    `cloud       ${credentials.baseUrl}`,
+    `workstation ${credentials.workstationId}`,
+    `token       ${credentials.token.slice(0, 10)}… (stored in ${credentialsPath})`,
+    "",
+    "manage this device's blueprint access in the web app under Settings → Devices.",
+  ].join("\n")
 }

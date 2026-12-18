@@ -3,6 +3,10 @@ import { blueprintCommand } from "./blueprint-command.ts"
 import { defaultTrustTarget, trust, trustedDirs } from "../config/discover.ts"
 import { errorMessage } from "../agent/agent.ts"
 import { readCredentials, type Credentials } from "../blueprint/credentials.ts"
+import { showDevice, unpair } from "../cli/pair.ts"
+import { configReport } from "../cli/config-report.ts"
+import { initReport } from "../cli/init.ts"
+import { downloadWakeModels } from "../voice/wake-models.ts"
 import { forgetItem, listItems, type Taught } from "../pi/items-client.ts"
 import { codeCommand } from "./code-command.ts"
 import { blueprintRoot, listBlueprints } from "../blueprint/store.ts"
@@ -262,6 +266,34 @@ export function runCommand(command: Command, args: string, deps: CommandDeps): v
       return turn.note(
         `trusted ${dir} — jarvis.jsonc reloaded; restart jarvis for its mcp servers and .jarvis/ plugins, tools and commands`,
       )
+    }
+    case "device":
+      return turn.note(showDevice())
+    case "unpair": {
+      const yes = ["yes", "-y", "--yes"].includes(args.trim().toLowerCase())
+      return turn.note(unpair({ yes, confirmWith: "/unpair yes" }))
+    }
+    case "config":
+      void configReport(config, cwd).then(
+        ({ text, errors }) => turn.note([text, ...errors.map((error) => `warning: ${error}`)].join("\n")),
+        (error: unknown) => turn.note(errorMessage(error), "error"),
+      )
+      return
+    case "init": {
+      try {
+        // New agents, commands and tools load at startup, like after /trust.
+        return turn.note(`${initReport(cwd)}\nrestart jarvis to load what .jarvis/ now holds.`)
+      } catch (error) {
+        return turn.note(errorMessage(error), "error")
+      }
+    }
+    case "wake-models": {
+      const phrase = args.trim() || config.voice?.wake?.phrase || "hey_jarvis"
+      turn.note(`fetching wake-word models for "${phrase}"…`)
+      void downloadWakeModels(phrase, (line, level) => turn.note(line, level)).catch((error: unknown) =>
+        turn.note(errorMessage(error), "error"),
+      )
+      return
     }
     case "exit":
       return quit()

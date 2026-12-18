@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { initProject } from "../code/project.ts"
 
 /**
  * Scaffolds a `.jarvis` directory. Every file is a working example of one extension
@@ -143,4 +144,19 @@ export function init(cwd = process.cwd()): InitResult {
     created.push(name)
   }
   return { created, skipped }
+}
+
+/** `jarvis init` and `/init`: scaffolds `.jarvis/`, registers the code project, says what happened. */
+export function initReport(cwd = process.cwd()): string {
+  const { created, skipped } = init(cwd)
+  const project = initProject(cwd)
+  return [
+    ...created.map((name) => `created .jarvis/${name}`),
+    ...skipped.map((name) => `kept    .jarvis/${name}`),
+    `code project ${project.name} (${project.dir}) — \`/code push\` syncs it`,
+    "",
+    created.length > 0
+      ? "edit the examples or delete them. `cd .jarvis && bun install` if your tools need dependencies."
+      : "nothing to do — .jarvis is already set up.",
+  ].join("\n")
 }

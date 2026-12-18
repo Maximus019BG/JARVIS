@@ -1,6 +1,6 @@
 # UI
 
-Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-10-16 @ 3a9c2d9
+Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-18 @ 95f63c6
 
 ## Purpose
 
@@ -92,6 +92,9 @@ Other effects in `App`:
 4. `submit`: `!cmd` runs `bash -c` synchronously in the cwd with `JARVIS=1` and writes a note;
    `/name args` goes to `dispatch` → `tui/src/ui/builtin-commands.ts` → `runCommand`; anything else is sent,
    or queued if a turn is running.
+   `/device`, `/unpair`, `/config`, `/init` and `/wake-models` call the same functions as their `jarvis`
+   subcommands (`tui/src/cli/pair.ts`, `tui/src/cli/config-report.ts`, `tui/src/cli/init.ts`, `tui/src/voice/wake-models.ts`)
+   and show the text as notes; `/unpair` only acts on `/unpair yes`.
 
 ### The turn loop
 

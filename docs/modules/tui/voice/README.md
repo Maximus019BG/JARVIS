@@ -1,6 +1,6 @@
 # Voice
 
-Code: `tui/src/voice/`, `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`, `tui/src/cli/voice.ts` · Verified: 2026-10-13 @ c292f2f
+Code: `tui/src/voice/`, `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`, `tui/src/cli/voice.ts` · Verified: 2026-12-18 @ 95f63c6
 
 ## Purpose
 
@@ -165,7 +165,7 @@ once per process to temp files, played fire-and-forget by `play(config, earcon)`
 
 | Command | Does |
 |---|---|
-| `jarvis wake models [phrase]` | Downloads the shared wake models plus one phrase (default `voice.wake.phrase` or `hey_jarvis`) |
+| `jarvis wake models [phrase]` | Downloads the shared wake models plus one phrase (default `voice.wake.phrase` or `hey_jarvis`). `/wake-models [phrase]` does the same inside the TUI, one note per step; both go through `wake-models.ts` → `downloadWakeModels` |
 | `jarvis voice models` | Downloads the speaker model (~100 MB) |
 | `jarvis voice enrol <name>` (or `enroll`) | Records 3 × 4 s and saves the voice |
 | `jarvis voice test` | Records 4 s and prints every enrolled voice's score against the threshold |

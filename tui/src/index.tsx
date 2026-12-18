@@ -1,10 +1,8 @@
 #!/usr/bin/env bun
-import { loadCommands } from "./extend/command.ts"
 import { pairArgs } from "./cli/pair-flow.ts"
-import { ConfigError, loadConfig, configFiles } from "./config/config.ts"
+import { ConfigError, loadConfig } from "./config/config.ts"
 import { ProviderError, defaultModelID, listModels } from "./agent/provider.ts"
 import { withHostedFallback } from "./agent/hosted.ts"
-import { listThemes } from "./config/theme.ts"
 
 /** Hardcoded because a compiled binary has no package.json to read. */
 export const VERSION = "0.1.0"
@@ -103,41 +101,15 @@ async function main() {
 
   switch (command) {
     case "init": {
-      const { init } = await import("./cli/init.ts")
-      const { initProject } = await import("./code/project.ts")
-      const { created, skipped } = init()
-      for (const name of created) process.stdout.write(`created .jarvis/${name}\n`)
-      for (const name of skipped) process.stdout.write(`kept    .jarvis/${name}\n`)
-      const project = initProject(process.cwd())
-      process.stdout.write(`code project ${project.name} (${project.dir}) — \`/code push\` syncs it\n`)
-      process.stdout.write(
-        created.length > 0
-          ? "\nedit the examples or delete them. `cd .jarvis && bun install` if your tools need dependencies.\n"
-          : "\nnothing to do — .jarvis is already set up.\n",
-      )
+      const { initReport } = await import("./cli/init.ts")
+      process.stdout.write(`${initReport()}\n`)
       return
     }
     case "config": {
-      const { loadExtensions } = await import("./extend/extensions.ts")
-      const { loadAgents } = await import("./agent/agent-def.ts")
-      const cwd = process.cwd()
-      const files = configFiles(cwd)
-      process.stdout.write(files.length ? `config files:\n${files.map((f) => `  ${f}`).join("\n")}\n` : "no config files found\n")
-      const { trustNotice } = await import("./config/discover.ts")
-      const notice = trustNotice(cwd)
-      if (notice) process.stdout.write(`${notice}\n`)
-
-      const extensions = await loadExtensions(config, cwd)
-      const lines = [
-        `agents:   ${Object.keys(loadAgents(config, cwd)).join(", ")}`,
-        `commands: ${loadCommands(cwd).map((c) => `/${c.name}`).join(" ")}`,
-        `tools:    ${Object.keys(extensions.tools).join(", ") || "none"}`,
-        `skills:   ${extensions.skills.map((s) => s.name).join(", ") || "none"}`,
-        `plugins:  ${extensions.plugins.hooks.length}`,
-        `themes:   ${listThemes(cwd).join(", ")}`,
-      ]
-      process.stdout.write(`\n${lines.join("\n")}\n`)
-      for (const error of extensions.errors) process.stderr.write(`\nwarning: ${error}\n`)
+      const { configReport } = await import("./cli/config-report.ts")
+      const { text, errors } = await configReport(config, process.cwd())
+      process.stdout.write(`${text}\n`)
+      for (const error of errors) process.stderr.write(`\nwarning: ${error}\n`)
       return
     }
     case "models": {
@@ -160,31 +132,24 @@ async function main() {
     }
     case "unpair": {
       const { unpair } = await import("./cli/pair.ts")
-      unpair({ yes: flags.yes })
+      process.stdout.write(`${unpair({ yes: flags.yes })}\n`)
       return
     }
     case "device": {
       const { showDevice } = await import("./cli/pair.ts")
-      showDevice()
+      process.stdout.write(`${showDevice()}\n`)
       return
     }
     case "wake": {
-      const { fetchWakeModels, missingWakeModels, wakeModelDir } = await import("./voice/wake-models.ts")
+      const { downloadWakeModels } = await import("./voice/wake-models.ts")
       // `jarvis wake models hey_mycroft` — "models" is the only subcommand, so anything else
       // positional is the phrase, falling back to whatever the config already asks for.
       const phrase =
         args.find((arg) => !arg.startsWith("-") && arg !== "models") ?? config.voice?.wake?.phrase ?? "hey_jarvis"
-      const say = (line: string) => process.stdout.write(`${line}\n`)
-      const { fetched, errors } = await fetchWakeModels(phrase, say)
-      say(fetched.length > 0 ? `fetched ${fetched.length} model(s) into ${wakeModelDir}` : "models already present")
-      for (const error of errors) process.stderr.write(`warning: ${error}\n`)
-      const missing = missingWakeModels(phrase)
-      if (missing.length > 0) {
-        process.stderr.write(`still missing: ${missing.join(", ")}\n`)
-        process.exitCode = 1
-        return
-      }
-      say(`"${phrase}" is ready — set voice.wake.enabled to turn it on`)
+      const ok = await downloadWakeModels(phrase, (line, level) =>
+        (level === "error" ? process.stderr : process.stdout).write(`${line}\n`),
+      )
+      if (!ok) process.exitCode = 1
       return
     }
     case "voice": {

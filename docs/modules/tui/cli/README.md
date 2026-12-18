@@ -1,6 +1,6 @@
 # CLI
 
-Code: `tui/src/index.tsx`, `tui/src/cli/` (except `cli/voice.ts`), `tui/install.sh`, `tui/docker/` · Verified: 2026-10-16 @ a86e287
+Code: `tui/src/index.tsx`, `tui/src/cli/` (except `cli/voice.ts`), `tui/install.sh`, `tui/docker/` · Verified: 2026-12-18 @ 95f63c6
 
 ## Purpose
 The `jarvis` entry point and its non-interactive subcommands: argument parsing and dispatch,
@@ -51,7 +51,7 @@ calls time out after 30 s.
 `unpair` only deletes the local file; the token stays valid until revoked in the web app.
 
 **Scaffold** (`cli/init.ts` → `init`): writes example files into `.jarvis/` without overwriting.
-`index.tsx` then calls `code/project.ts` → `initProject` so the directory is a code project.
+`initReport` then calls `code/project.ts` → `initProject` so the directory is a code project.
 
 **Install** (`install.sh`): needs `bun` (offers to run the official installer), clones the repo
 when piped from a deployment (`JARVIS_REPO` overrides the URL), `bun install --frozen-lockfile`,
@@ -73,9 +73,10 @@ at `/config/jarvis`, and a `jarvis-data` volume at `/data`.
 | `tui/src/index.tsx` | Entry point: `HELP`, `VERSION`, `parseArgs`, subcommand dispatch |
 | `tui/src/cli/headless.ts` | `runHeadless`: one prompt without the TUI |
 | `tui/src/cli/work.ts` | `work`: automation job worker |
-| `tui/src/cli/init.ts` | `init`: scaffold `.jarvis/` examples |
+| `tui/src/cli/init.ts` | `init`: scaffold `.jarvis/` examples; `initReport`: that plus `initProject`, as text |
+| `tui/src/cli/config-report.ts` | `configReport`: the `jarvis config` / `/config` text |
 | `tui/src/cli/pair-flow.ts` | Device grant protocol: `requestCode`, `pollForToken`, `pairArgs`, `fingerprint`, `platformLabel`, `defaultDeviceName`, `normaliseBaseUrl`, `PairCancelled` |
-| `tui/src/cli/pair.ts` | `pair`, `unpair`, `showDevice` (printing front end) |
+| `tui/src/cli/pair.ts` | `pair` (printing front end); `unpair`, `showDevice` return text the CLI prints and the TUI notes |
 | `tui/install.sh` | Build, install, seed config/agents/skills, optional systemd units, uninstall |
 | `tui/docker/Dockerfile` | Container image |
 | `tui/docker/compose.yaml` | Compose service with workspace/config/data mounts |
@@ -93,13 +94,13 @@ at `/config/jarvis`, and a `jarvis-data` volume at `/data`.
 | `jarvis run <prompt…>` | Headless turn | `cli/headless.ts` |
 | `jarvis work [--root <dir>] [-y]` | Automation worker; `-y` approves every tool call | `cli/work.ts` |
 | `jarvis trust [dir\|--list]` | Let a repo's `jarvis.jsonc` and `.jarvis/` load (`/trust` does the same in the TUI) | `config/discover.ts` |
-| `jarvis init` | Scaffold `.jarvis/` + code project | `cli/init.ts`, `code/project.ts` |
+| `jarvis init` | Scaffold `.jarvis/` + code project (`/init` in the TUI) | `cli/init.ts` → `initReport`, `code/project.ts` |
 | `jarvis models` | List models, `*` marks the active one | `agent/provider.ts` |
-| `jarvis config` | Config files, agents, commands, tools, skills, plugins, themes | `index.tsx` |
+| `jarvis config` | Config files, agents, commands, tools, skills, plugins, themes (`/config`) | `cli/config-report.ts` → `configReport` |
 | `jarvis pair [email] [url]` | Pair; args read by shape (`@` = email, `http…` = URL) | `cli/pair.ts` |
-| `jarvis unpair [-y]` | Forget local credentials | `cli/pair.ts` |
-| `jarvis device` | Show pairing | `cli/pair.ts` |
-| `jarvis wake models [phrase]` | Download wake-word models | `voice/wake-models.ts` |
+| `jarvis unpair [-y]` | Forget local credentials (`/unpair`, confirmed with `/unpair yes`) | `cli/pair.ts` |
+| `jarvis device` | Show pairing (`/device`) | `cli/pair.ts` |
+| `jarvis wake models [phrase]` | Download wake-word models (`/wake-models [phrase]`) | `voice/wake-models.ts` → `downloadWakeModels` |
 | `jarvis voice …` | Speaker models/enrolment | `cli/voice.ts` |
 | `jarvis pi [blueprint\|calibrate\|models]` | Hand drawing on a projector; `--source`, `--replay`, `--port`, `--width`, `--height`, `--fps` | `pi/index.ts` |
 

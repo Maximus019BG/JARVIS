@@ -28,6 +28,8 @@ export const BUILTIN_COMMANDS: Command[] = [
     kind: "builtin",
   },
   { name: "pair", description: "Pair this device with the JARVIS cloud, or unpair it", kind: "builtin" },
+  { name: "device", description: "Show this device's pairing: id, name, cloud, workstation", kind: "builtin" },
+  { name: "unpair", description: "Forget this device's pairing here — /unpair yes to confirm", kind: "builtin" },
   { name: "mcp", description: "Show MCP server status", kind: "builtin" },
   {
     name: "provider",
@@ -51,6 +53,9 @@ export const BUILTIN_COMMANDS: Command[] = [
   { name: "gestures", description: "Hand gestures as commands — /gestures on, /gestures off", kind: "builtin" },
   { name: "tutorial", description: "Show what everything on screen does", kind: "builtin" },
   { name: "extensions", description: "Show loaded custom tools, skills and plugins", kind: "builtin" },
+  { name: "config", description: "Show config files, agents, commands, tools, skills, plugins, themes", kind: "builtin" },
+  { name: "init", description: "Scaffold a .jarvis directory here for project agents, commands and tools", kind: "builtin" },
+  { name: "wake-models", description: "Download the wake-word models — /wake-models [phrase]", kind: "builtin" },
   {
     name: "trust",
     description: "Let this repo's jarvis.jsonc and .jarvis/ load — /trust [dir], /trust list",

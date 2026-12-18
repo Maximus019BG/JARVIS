@@ -609,6 +609,9 @@ jarvis unpair -y                                  forget the pairing on this mac
 jarvis device                                     show this device's pairing
 ```
 
+Inside the TUI, `/device` shows the pairing and `/unpair` forgets it (it asks first; `/unpair yes`
+confirms). `/config`, `/init` and `/wake-models [phrase]` do what their `jarvis` counterparts do.
+
 Credentials land in `~/.local/share/jarvis/credentials.json` at mode `600` — deliberately
 not `jarvis.jsonc`, which people commit — and survive a reboot, so pairing is a
 once-per-machine step. `unpair` only clears that file; the token stays valid until it is revoked
