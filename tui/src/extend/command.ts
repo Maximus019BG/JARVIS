@@ -21,6 +21,7 @@ export const BUILTIN_COMMANDS: Command[] = [
   { name: "undo", description: "Revert the file changes from the last turn", kind: "builtin" },
   { name: "redo", description: "Re-apply the changes that /undo reverted", kind: "builtin" },
   { name: "theme", description: "Pick the color theme", kind: "builtin" },
+  { name: "effort", description: "Reasoning effort for this session — /effort low|medium|high|max|default", kind: "builtin" },
   { name: "blueprint", description: "Open a blueprint in the editor — /blueprint <name> creates it if new", kind: "builtin" },
   {
     name: "code",

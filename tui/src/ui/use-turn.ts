@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai"
 import { useCallback, useMemo, useRef, useState } from "react"
-import { errorMessage, run, type Usage } from "../agent/agent.ts"
+import { errorMessage, run, type Effort, type Usage } from "../agent/agent.ts"
 import { attach } from "../agent/attach.ts"
 import { compactSession, generateTitle, isOverflow, NothingToCompact } from "../agent/compact.ts"
 import { providerOf, record } from "../agent/metrics.ts"
@@ -93,6 +93,8 @@ export type UseTurnOptions = {
   notes: string[]
   agent: string
   model: string
+  /** `/effort`; unset leaves the provider's default. */
+  effort?: Effort
   /** Hands `find_item` the identify screen. Read when a turn starts, so it may change between renders. */
   showItems?: (item?: string) => void
 }
@@ -116,7 +118,7 @@ export function restore(session: Session): Item[] {
  * Owns the session, the transcript, token usage and the permission prompt, and runs
  * the agent loop. Kept out of the component so the view is just layout.
  */
-export function useTurn({ config, cwd, extensions, mcpTools, agent, model, ...initial }: UseTurnOptions): Turn {
+export function useTurn({ config, cwd, extensions, mcpTools, agent, model, effort, ...initial }: UseTurnOptions): Turn {
   const [session, setSession] = useState(initial.session)
   const [items, setItems] = useState<Item[]>(() => [
     ...initial.notes.map((text) => ({ kind: "note" as const, text, level: "error" as const })),
@@ -302,6 +304,7 @@ export function useTurn({ config, cwd, extensions, mcpTools, agent, model, ...in
           gate,
           agent: options.agent ?? agent,
           model: options.model ?? model,
+          effort,
           extraTools: mcpTools,
           extensions,
           sessionID: active.id,
@@ -464,7 +467,7 @@ export function useTurn({ config, cwd, extensions, mcpTools, agent, model, ...in
         }
       })()
     },
-    [agent, ask, askUser, config, cwd, extensions, gate, mcpTools, model, note, runCompact],
+    [agent, ask, askUser, config, cwd, effort, extensions, gate, mcpTools, model, note, runCompact],
   )
 
   /**

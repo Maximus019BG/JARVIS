@@ -1,6 +1,6 @@
 # Agent
 
-Code: `tui/src/agent/` · Verified: 2026-10-15 @ 9d82895
+Code: `tui/src/agent/` · Verified: 2026-12-18 @ 29fdffd
 
 ## Purpose
 The agent loop and everything around a turn: resolving agents and models, building the system
@@ -28,7 +28,10 @@ Usage of agents, providers and sessions is in [tui/README.md](../../../../tui/RE
 5. If `config.lazyTools`, a `createLoadout` decides which schemas go on the wire each step, and
    `tool_search` is added when anything is deferred (see [tools](../tools/README.md)).
 6. `streamText` runs with `stopWhen: stepCountIs(config.maxSteps)`, `prepareStep` returning the
-   loadout's active set, and `repairToolCall: toolCallRepair(...)` (`repair.ts`).
+   loadout's active set, and `repairToolCall: toolCallRepair(...)` (`repair.ts`). `reasoning` is
+   `RunOptions.effort` (`/effort`, one of `EFFORTS`, parsed by `parseEffort`), sent only when the
+   model's info says `reasoning: true`; each provider package maps it (`anthropic.effort`,
+   `reasoning_effort`). A config `options` effort wins. Subagents inherit it.
 7. The `fullStream` is mapped to `AgentEvent`s (`text`, `reasoning`, `tool-start`, `tool-end`,
    `usage`, `error`, and `sub` for subagent events). Errors go through `explainAuth` first.
 8. Retry (max 2) when the attempt produced no tool call and either: finish reason was

@@ -133,6 +133,32 @@ describe("run", () => {
     expect(await Bun.file(join(cwd, "new.txt")).exists()).toBe(false)
   })
 
+  test("/effort reaches reasoning models only, and nothing is sent by default", async () => {
+    const reasoner = ConfigSchema.parse({
+      ...rawConfig,
+      provider: { mock: { ...rawConfig.provider.mock, models: { test: { reasoning: true, cost: { input: 1, output: 2 } } } } },
+    })
+    const ask = (used: typeof config, effort?: "high") =>
+      run({
+        config: used,
+        cwd: workspace(),
+        effort,
+        messages: [{ role: "user", content: "think" }],
+        gate: new PermissionGate(used.permission, constantAsker(true)),
+      })
+    const sent = () => (globalThis.mockCalls[0] as { reasoning?: string }).reasoning
+    script([{ type: "text", text: "ok" }])
+    await ask(reasoner, "high")
+    expect(sent()).toBe("high")
+    script([{ type: "text", text: "ok" }])
+    await ask(reasoner)
+    expect(sent()).toBeUndefined()
+    // A model not marked as reasoning would 400 on openai-compatible, so it never gets it.
+    script([{ type: "text", text: "ok" }])
+    await ask(config, "high")
+    expect(sent()).toBeUndefined()
+  })
+
   test("the plan agent has no write tools", async () => {
     script([{ type: "text", text: "plan" }])
     await run({

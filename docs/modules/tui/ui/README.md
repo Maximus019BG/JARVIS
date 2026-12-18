@@ -1,6 +1,6 @@
 # UI
 
-Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-18 @ 95f63c6
+Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-18 @ 29fdffd
 
 ## Purpose
 
@@ -159,7 +159,8 @@ overlays: Picker (ask / pickers), PairWizard, Wizard, Panel, BlueprintEditor, Vi
 
 `tui/src/ui/components/status.tsx` → `Status`, one row:
 
-`●/○` busy dot (pulses) · `INS`/`NOR` when vim is on · agent · model · *(spacer)* · gesture
+`●/○` busy dot (pulses) · `INS`/`NOR` when vim is on · agent · model (with `· <effort>` after
+`/effort`) · *(spacer)* · gesture
 readout (`✋ palm 0.9 · 30fps 40ms`) · provider-health warning · hint · cost · `dir ⑂ branch*` ·
 context `12.3k/200.0k 6%` (or total tokens before the first turn).
 

@@ -80,7 +80,7 @@ import type { MotionLevel } from "./motion.ts"
 import { ADD_PROVIDER, listFiles, pickerChoices, PICKER_TITLES, type PickerKind } from "./pickers.ts"
 import { completion, suggest, type Suggestion } from "./suggest.ts"
 import { activeBlueprint, type Item, type Note } from "./transcript.ts"
-import { errorMessage } from "../agent/agent.ts"
+import { errorMessage, type Effort } from "../agent/agent.ts"
 import type { BootRow } from "./boot.ts"
 import { play } from "./sound.ts"
 import { listenForWake, onnxWakeSource, type WakeListener } from "../voice/wake.ts"
@@ -200,6 +200,8 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
       listModels(config)[0]?.id ??
       "no model",
   )
+  /** `/effort`, for this session only; unset is the provider's default. */
+  const [effort, setEffort] = useState<Effort | undefined>()
   const [picker, setPicker] = useState<PickerKind | null>(null)
   /**
    * Built once per open, not per render: the component re-renders on every keystroke while
@@ -310,6 +312,7 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
     notes,
     agent,
     model,
+    effort,
     // Through a ref: `openVision` needs `turn`, which does not exist yet.
     showItems: (item) => showItems.current(item),
   })
@@ -892,6 +895,8 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
         openForget: (credentials, items) => setForgetting({ credentials, items }),
         setGestures,
         openBlueprint,
+        effort,
+        setEffort,
         quit: () => process.exit(0),
       })
     },
@@ -899,6 +904,7 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
       commands,
       config,
       cwd,
+      effort,
       extensions,
       keymap,
       mcp,
@@ -1253,6 +1259,8 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
           return dispatch("provider", `view ${value}`)
         case "blueprint":
           return dispatch("blueprint", value)
+        case "effort":
+          return dispatch("effort", value)
         default:
           return
       }
@@ -1635,7 +1643,7 @@ export function App({ cwd, mcp, extensions, keymap, notes, motion, ...initial }:
         motion={motion}
         cwd={cwd}
         git={git}
-        model={model}
+        model={effort ? `${model} · ${effort}` : model}
         agent={agent}
         usage={turn.usage}
         contextLimit={contextLimit}

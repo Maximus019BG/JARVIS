@@ -1,4 +1,5 @@
 import type { Agent } from "../agent/agent-def.ts"
+import { EFFORTS } from "../agent/agent.ts"
 import { listModels } from "../agent/provider.ts"
 import { listSessions } from "../agent/session.ts"
 import { blueprintRoot, listBlueprints } from "../blueprint/store.ts"
@@ -9,7 +10,7 @@ import type { Command } from "../extend/command.ts"
 import type { Choice } from "./components/dialog.tsx"
 
 /** Everything the one list-picker component can be pointed at. */
-export type PickerKind = "model" | "agent" | "session" | "command" | "theme" | "file" | "provider" | "blueprint"
+export type PickerKind = "model" | "agent" | "session" | "command" | "theme" | "file" | "provider" | "blueprint" | "effort"
 
 export const PICKER_TITLES: Record<PickerKind, string> = {
   model: "Select model",
@@ -20,6 +21,7 @@ export const PICKER_TITLES: Record<PickerKind, string> = {
   file: "Insert file path",
   provider: "Providers",
   blueprint: "Open blueprint",
+  effort: "Reasoning effort",
 }
 
 /** The row that opens the setup flow. A value no provider id can collide with. */
@@ -73,6 +75,11 @@ export function pickerChoices(kind: PickerKind, { config, cwd, agents, commands,
       return providerChoices(config, cwd)
     case "blueprint":
       return blueprintChoices(config)
+    case "effort":
+      return [
+        { value: "default", label: "default", hint: "whatever the provider does" },
+        ...EFFORTS.map((level) => ({ value: level, label: level, hint: level === "xhigh" ? "also /effort max" : undefined })),
+      ]
   }
 }
 

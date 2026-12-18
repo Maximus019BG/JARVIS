@@ -29,6 +29,21 @@ export type AgentEvent =
   | { type: "error"; message: string }
   | { type: "usage"; usage: Usage }
 
+/**
+ * `streamText`'s own reasoning levels. Each provider package maps them to its option
+ * (`anthropic.effort`, OpenAI's `reasoning_effort`, …), so jarvis never needs a per-provider table.
+ */
+export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"] as const
+export type Effort = (typeof EFFORTS)[number]
+
+/** `/effort` input → a level, `null` for "back to the provider default", undefined if not a level. */
+export function parseEffort(input: string): Effort | null | undefined {
+  const word = input.trim().toLowerCase()
+  if (word === "default" || word === "auto") return null
+  if (word === "max") return "xhigh"
+  return (EFFORTS as readonly string[]).includes(word) ? (word as Effort) : undefined
+}
+
 export type RunOptions = {
   config: Config
   cwd: string
@@ -38,6 +53,8 @@ export type RunOptions = {
   agent?: string
   /** "provider/model"; defaults to the agent's model, then the config's. */
   model?: string
+  /** Reasoning effort for this session (`/effort`); unset leaves the provider's default. Subagents inherit it. */
+  effort?: Effort
   /** Tools contributed by MCP servers, merged in after the built-ins. */
   extraTools?: ToolSet
   /** Custom tools, skills and plugins from `.jarvis`, loaded once at startup. */
@@ -326,6 +343,10 @@ export async function run(options: RunOptions): Promise<RunResult> {
       // this list before converting any schema, so an unloaded tool costs literally nothing.
       // Re-read every step, so a `tool_search` in step N is on the wire in step N + 1.
       prepareStep: deferring && loadout ? () => ({ activeTools: loadout.active() }) : undefined,
+      // Only to models the catalog or config marks `reasoning: true`: openai-compatible sends
+      // `reasoning_effort` regardless, and a non-reasoning model (gpt-4.1-mini) answers 400.
+      // Config `options` still win over it: they are per model and were written on purpose.
+      reasoning: model.info.reasoning ? options.effort : undefined,
       providerOptions: model.info.options as Record<string, Record<string, never>> | undefined,
       // Catches a hallucinated name the provider passed through, without a second round trip.
       // Announced rather than applied quietly: rerouting a call the model did not make is not

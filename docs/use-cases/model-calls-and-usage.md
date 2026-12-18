@@ -1,6 +1,6 @@
 # Model calls and usage
 
-Modules: [web/gateway](../modules/web/gateway/README.md), [tui/agent](../modules/tui/agent/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [web/gateway](../modules/web/gateway/README.md), [tui/agent](../modules/tui/agent/README.md) · Verified: 2026-12-18 @ 29fdffd
 
 ## Who and why
 A user pairs a device but has no model API key of their own. The TUI then talks to the owner's
@@ -19,6 +19,10 @@ keys.
 2. **A turn calls the model.** The AI SDK sends `POST /api/gateway/v1/chat/completions` with
    `Authorization: Bearer <device token>` and `stream: true`
    (`web/src/app/api/gateway/v1/chat/completions/route.ts` → `POST`).
+   `/effort <level>` in the TUI adds the AI SDK's `reasoning` setting for the session (shown in the
+   status line as `model · level`), but only for models marked `reasoning: true` in the catalog or
+   config. The hosted `jarvis-*` models are not marked, so they never get it; the gateway would
+   forward `reasoning_effort` unchanged if they were.
 3. **The gateway checks, in order:**
    - Is `GATEWAY_ENABLED` on? If not, 503 `gateway_disabled`.
    - Device token valid and active? If not, 401.

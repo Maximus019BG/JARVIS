@@ -56,6 +56,10 @@ export async function startTui(options: StartOptions) {
   // every session in this directory, and neither answer changes while the session is open.
   const facts = collectBoot(options.config, cwd, extensions, mcp.status, session.id)
 
+  // The AI SDK prints "unsupported setting" warnings (an /effort a model cannot use, say) via
+  // process.emitWarning, straight to stderr — on top of the screen. The setting is just ignored.
+  // ponytail: warnings dropped in the TUI; route them to a note if one ever matters.
+  globalThis.AI_SDK_LOG_WARNINGS = false
   // Ctrl-C is handled in the app so it can interrupt a running turn first.
   const renderer = await createCliRenderer({ exitOnCtrlC: false })
   // Covers every exit path, so a backgrounded dev server never outlives the session.

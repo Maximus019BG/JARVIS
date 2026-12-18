@@ -345,6 +345,10 @@ runs and `jarvis work` deny unless you pass `--yes`. Agents can tighten this wit
 directory overriding any subset of the tokens in [src/config/theme.ts](src/config/theme.ts).
 `/theme` switches at runtime.
 
+`/effort low|medium|high|max|default` (bare: a picker) sets the reasoning effort for this
+session; the status line shows it after the model. Only models with `reasoning: true` (from the
+catalog, or set on the model in `jarvis.jsonc`) receive it.
+
 ### Voice
 
 Two independent halves. Listening needs a provider with an audio endpoint; speaking needs

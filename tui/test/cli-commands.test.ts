@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { credentialsPath, isPaired, writeCredentials } from "../src/blueprint/credentials.ts"
+import { parseEffort } from "../src/agent/agent.ts"
 import { loadConfig } from "../src/config/config.ts"
 import { BUILTIN_COMMANDS } from "../src/extend/command.ts"
 import { runCommand } from "../src/ui/builtin-commands.ts"
@@ -63,5 +64,26 @@ describe("CLI subcommands as slash commands", () => {
     await Bun.sleep(200)
     expect(notes[0]!.text).toContain("agents:")
     expect(notes[0]!.text).toContain("/device")
+  })
+})
+
+describe("/effort (#74)", () => {
+  test("levels parse, max is xhigh, default clears, junk is refused", () => {
+    expect(parseEffort("High")).toBe("high")
+    expect(parseEffort("max")).toBe("xhigh")
+    expect(parseEffort("default")).toBeNull()
+    expect(parseEffort("turbo")).toBeUndefined()
+  })
+
+  test("bare /effort opens the picker; a level sets it; a typo changes nothing", () => {
+    const picked: string[] = []
+    const set: unknown[] = []
+    const extra = { openPicker: (kind: string) => picked.push(kind), setEffort: (level: unknown) => set.push(level) }
+    run("effort", "", extra)
+    expect(picked).toEqual(["effort"])
+    expect(run("effort", "max", extra)[0]!.text).toContain("xhigh")
+    expect(run("effort", "default", extra)[0]!.text).toContain("provider default")
+    expect(run("effort", "turbo", extra)[0]!.level).toBe("error")
+    expect(set).toEqual(["xhigh", undefined])
   })
 })

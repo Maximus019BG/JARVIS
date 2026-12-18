@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 import { blueprintCommand } from "./blueprint-command.ts"
 import { defaultTrustTarget, trust, trustedDirs } from "../config/discover.ts"
-import { errorMessage } from "../agent/agent.ts"
+import { errorMessage, parseEffort, type Effort } from "../agent/agent.ts"
 import { readCredentials, type Credentials } from "../blueprint/credentials.ts"
 import { showDevice, unpair } from "../cli/pair.ts"
 import { configReport } from "../cli/config-report.ts"
@@ -154,6 +154,9 @@ export type CommandDeps = {
   setGestures: (on?: boolean) => void
   /** Opens a blueprint in the fullscreen editor, creating it if it does not exist. */
   openBlueprint: (name: string) => void
+  /** `/effort`: the session's reasoning effort; undefined is the provider's default. */
+  effort?: Effort
+  setEffort: (effort: Effort | undefined) => void
   quit: () => void
 }
 
@@ -196,6 +199,19 @@ export function runCommand(command: Command, args: string, deps: CommandDeps): v
       return turn.history("redo")
     case "theme":
       return openPicker("theme")
+    case "effort": {
+      if (!args.trim()) return openPicker("effort")
+      const level = parseEffort(args)
+      if (level === undefined) {
+        return turn.note(`unknown effort "${args.trim()}" — /effort none|minimal|low|medium|high|max|default`, "error")
+      }
+      deps.setEffort(level ?? undefined)
+      return turn.note(
+        level
+          ? `reasoning effort ${level} for this session — only reasoning models get it (catalog, or reasoning: true in jarvis.jsonc)`
+          : "reasoning effort back to the provider default",
+      )
+    }
     case "mcp":
       return turn.note(mcpReport(mcp))
     case "provider": {

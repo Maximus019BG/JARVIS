@@ -1,6 +1,6 @@
 # Extensions
 
-Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-18 @ 95f63c6
+Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-18 @ 29fdffd
 
 ## Purpose
 Everything a `.jarvis` directory (project or global) can add without forking jarvis: slash
@@ -110,7 +110,7 @@ copies `agents/*.md` into `~/.config/jarvis/agents/` when absent and each skill 
 
 **Built-in slash commands** (`BUILTIN_COMMANDS`, executed in `ui/builtin-commands.ts`): `help`,
 `new`, `clear`, `compact`, `model`, `agent`, `sessions`, `export`, `retry`, `undo`, `redo`,
-`theme`, `blueprint`, `code`, `pair`, `device`, `unpair`, `mcp`, `provider`, `stats`, `voice`, `speak`, `learn`, `learn-cam`,
+`theme`, `effort`, `blueprint`, `code`, `pair`, `device`, `unpair`, `mcp`, `provider`, `stats`, `voice`, `speak`, `learn`, `learn-cam`,
 `find`, `find-cam`, `calibrate`, `items`, `forget` (bare, a multi-select picker of taught items), `gestures`, `tutorial`, `extensions`, `config`, `init`, `wake-models`, `trust`, `exit`. A markdown command with
 the same name replaces the built-in entry.
 
