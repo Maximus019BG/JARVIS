@@ -1,6 +1,6 @@
 # Devices and pairing
 
-Code: `web/src/app/api/device/` (except `automation/`, `hand/`, `mcp-token/`, `prompt/`), `web/src/app/api/workstation/` (except `automation/`, `blueprint/`), `web/src/server/{device-auth,owned-device,ownership}.ts`, `web/src/components/{devices,workstation}/`, `web/src/app/(protected)/link/`, `web/src/lib/validation/workstations.ts`, `web/src/lib/workstation-hooks.ts` · Verified: 2026-10-14 @ c9135de
+Code: `web/src/app/api/device/` (except `automation/`, `hand/`, `mcp-token/`, `prompt/`), `web/src/app/api/workstation/` (except `automation/`, `blueprint/`), `web/src/server/{device-auth,owned-device,ownership}.ts`, `web/src/components/{devices,workstation}/`, `web/src/app/(protected)/link/`, `web/src/lib/validation/workstations.ts`, `web/src/lib/workstation-hooks.ts` · Verified: 2026-12-21 @ 01330f8
 
 ## Purpose
 How a machine (a laptop running the TUI, a Pi, an MCP client) gets a `jvd_` bearer token for one
@@ -29,7 +29,9 @@ Usage (`jarvis pair`, `/pair`) is in [tui/README.md](../../../../tui/README.md).
    add 5 s; anything else is terminal.
 4. The human approves by one of three doors, all rendering the same form
    (`web/src/components/devices/device-approval.tsx` → `DeviceApproval`, so defaults cannot drift):
-   - scanning the QR → `/link?code=…` (`web/src/app/(protected)/link/page.tsx` → `LinkApproval`);
+   - scanning the QR → `/link?code=…` (`web/src/app/(protected)/link/page.tsx` → `LinkApproval`).
+     The device joins the active workstation; with none active it uses the only one, offers a choice
+     of several (which sets the active one), or links to creating one;
    - the pending list, if the device named the user's email (`pending-requests-card.tsx` →
      `PendingRequestsCard`, `GET /api/device/pending`);
    - typing the code into `link-device-dialog.tsx` → `LinkDeviceDialog`.

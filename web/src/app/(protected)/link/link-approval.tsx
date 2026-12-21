@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/com
 import { DeviceApproval } from "~/components/devices/device-approval";
 import { devicesApi } from "~/lib/api/blueprint-versions";
 import { useWorkstationBlueprints } from "~/lib/workstation-blueprints";
-import { useActiveWorkstation } from "~/lib/workstation-hooks";
+import { useActiveWorkstation, useListWorkstations, useSetActiveWorkstation } from "~/lib/workstation-hooks";
 
 /**
  * The approval screen on its own, sized for the phone that just scanned the QR.
@@ -19,7 +19,13 @@ import { useActiveWorkstation } from "~/lib/workstation-hooks";
  * defaults.
  */
 export function LinkApproval({ code }: { code: string }) {
-  const { data: workstation } = useActiveWorkstation();
+  const { data: active } = useActiveWorkstation();
+  const { data: workstations, isLoading: listing } = useListWorkstations();
+  const setActive = useSetActiveWorkstation();
+  // No active workstation (a fresh sign-in, say) used to leave this page spinning for good:
+  // `useActiveWorkstation` never resolves without one. One workstation is the obvious answer;
+  // several get a choice below; none gets told to make one.
+  const workstation = active ?? (workstations?.length === 1 ? workstations[0] : undefined);
   const blueprints = useWorkstationBlueprints(workstation?.id);
   const [approved, setApproved] = useState<string | null>(null);
 
@@ -49,6 +55,30 @@ export function LinkApproval({ code }: { code: string }) {
                 <Link href="/app/settings">Manage devices</Link>
               </Button>
             </div>
+          ) : !workstation && !listing && workstations ? (
+            workstations.length === 0 ? (
+              <div className="space-y-3 py-4 text-center">
+                <p className="text-sm">A device is approved into a workstation, and you have none yet.</p>
+                <Button asChild variant="outline">
+                  <Link href="/app">Create a workstation</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2 py-2">
+                <p className="text-muted-foreground text-sm">Which workstation should this device join?</p>
+                {workstations.map((entry) => (
+                  <Button
+                    key={entry.id}
+                    variant="outline"
+                    className="w-full justify-start"
+                    disabled={setActive.isPending}
+                    onClick={() => setActive.mutate(entry.id)}
+                  >
+                    {entry.name}
+                  </Button>
+                ))}
+              </div>
+            )
           ) : isLoading || !workstation ? (
             <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm">
               <Loader2 className="size-4 animate-spin" />

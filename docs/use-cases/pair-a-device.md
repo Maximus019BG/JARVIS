@@ -1,6 +1,6 @@
 # Pair a device
 
-Modules: [web/devices-and-pairing](../modules/web/devices-and-pairing/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-12-18 @ 95f63c6
+Modules: [web/devices-and-pairing](../modules/web/devices-and-pairing/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-12-21 @ 01330f8
 
 ## Who and why
 A user who wants a machine (a laptop running the TUI, a Pi over SSH, a worker box) to talk to
@@ -28,7 +28,9 @@ authorization grant. Nothing is granted until a signed-in human approves.
    `interval` seconds (`pollForToken`).
 5. **The user approves**, after checking that the fingerprint matches the machine. There are three ways in, all
    rendering `web/src/components/devices/device-approval.tsx` → `DeviceApproval`:
-   - scan the QR, which opens `/link?code=…` (sign-in first if needed, then back to the code);
+   - scan the QR, which opens `/link?code=…` (sign-in first if needed, then back to the code).
+     The device joins the active workstation. With none active (a fresh sign-in) the page uses the
+     user's only workstation, asks which one if there are several, or says to create one first;
    - "Waiting to be approved" on `/app/settings`, if the device named this user's email. It
      refreshes every 5 s and marks a fingerprint not seen in the user's workstations as new;
    - type the code into the "Link a device" dialog on `/app/settings`.
