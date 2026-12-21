@@ -72,6 +72,18 @@ export const UPSTREAMS: readonly Upstream[] = [
     enabled: false,
   },
   {
+    // Free tier, OpenAI-shaped, and the key is already here for voice (AUDIO.transcribe). The
+    // 3D blueprint agent runs on it (`jarvis-free`), so it costs the owner nothing by default.
+    name: "groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    keyName: "GATEWAY_KEY_D",
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"],
+    prefixes: [],
+    priority: 20,
+    timeoutMs: 120_000,
+    enabled: true,
+  },
+  {
     // Last resort for anything the two above do not claim, and the natural fallback when one of
     // them is rate-limiting: a higher priority means it is only reached after they fail.
     name: "openrouter",
@@ -92,6 +104,8 @@ export const UPSTREAMS: readonly Upstream[] = [
 export const ALIASES: Readonly<Record<string, string>> = {
   "jarvis-default": "gpt-4.1-mini",
   "jarvis-max": "claude-opus-5-5",
+  /** A model that costs nothing on Groq's free tier. Used by the 3D blueprint agent. */
+  "jarvis-free": "openai/gpt-oss-120b",
 };
 
 /**

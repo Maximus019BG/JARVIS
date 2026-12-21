@@ -1,6 +1,6 @@
 # Gateway
 
-Code: `web/src/server/gateway/`, `web/src/app/api/gateway/`, `web/src/app/(protected)/app/usage/`, `web/src/lib/usage.ts` · Verified: 2026-10-14 @ c9135de
+Code: `web/src/server/gateway/`, `web/src/app/api/gateway/`, `web/src/app/(protected)/app/usage/`, `web/src/lib/usage.ts` · Verified: 2026-12-21 @ 700a833
 
 ## Purpose
 An OpenAI-compatible proxy so a paired device can use the owner's model keys without holding them.
@@ -113,10 +113,14 @@ Page: `/app/usage`.
 Env vars (`web/src/env.js`): `GATEWAY_ENABLED` (`"true"`/`"false"`, default off; parsed as an enum
 because `z.coerce.boolean("false")` is true), `GATEWAY_KEY_A`, `GATEWAY_KEY_B`, `GATEWAY_KEY_C`,
 `GATEWAY_KEY_D` (all optional). Which upstream uses which key is set in `upstreams.ts`:
-openai → A, anthropic → B, openrouter → C, audio (Groq) → D.
+openai → A, anthropic → B, openrouter → C, Groq (audio and the `groq` chat upstream) → D.
 
 Config lives in code (`upstreams.ts`), not env or DB: type-checked, reviewable, no round trip on the
-hot path. All three chat upstreams ship `enabled: false`. The `anthropic` upstream lists
+hot path. The openai, anthropic and openrouter chat upstreams ship `enabled: false`. The `groq`
+chat upstream (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `llama-3.3-70b-versatile`, all on
+Groq's free tier) is enabled and only needs `GATEWAY_KEY_D`; the alias `jarvis-free` →
+`openai/gpt-oss-120b`. The blueprint 3D agent (`server/blueprint-model3d.ts`) calls it
+server-side through `resolveChain`/`callUpstream`, unmetered. The `anthropic` upstream lists
 `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` and the alias `jarvis-max` →
 `claude-opus-5-5`.
 

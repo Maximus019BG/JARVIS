@@ -1,6 +1,6 @@
 # Blueprints
 
-Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-21 @ 700a833
 
 ## Who and why
 A blueprint is a 2D technical drawing: a wiring schematic, a floor plan or an IoT board layout.
@@ -117,6 +117,19 @@ give the same result twice, or the stored drawing would differ from the one the 
 - A device can only pull or push a blueprint whose file it already has. `pull` reads the local
   file to learn the document id. A blueprint created in the browser does not reach a device
   that has never had it.
+
+### 3D model from blueprints
+On `/app/blueprints/3d` (the "3D model" button on the blueprint list) you tick up to **6**
+blueprints of the same object and say which view each one is (front, side, top, section, detail
+or unknown). **Build** sends them to a free model (Groq, `jarvis-free`), which answers with
+extrude/cut/revolve steps; the page draws the solid, lists every step as *from drawing* or
+*guessed*, outlines guessed steps in amber, and shows up to 5 questions. Type answers in the
+notes and **Rebuild**. **STL** downloads the solid. One view still gives a model, with the
+missing depth guessed; more views mean fewer guesses. Nothing is saved.
+- Needs `GATEWAY_KEY_D` (a Groq key) on the server; without it Build says the model is not
+  configured (503 `model_unavailable`).
+- A reply that does not build goes back to the model once; a step that still fails is skipped
+  and listed under *Skipped*.
 
 ## When it fails
 | What happens | What the user sees | How to recover |

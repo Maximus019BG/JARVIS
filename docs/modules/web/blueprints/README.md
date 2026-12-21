@@ -1,6 +1,6 @@
 # Blueprints (web)
 
-Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts` · Verified: 2026-10-14 @ c9135de
+Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts`, `web/src/lib/model3d.ts` · Verified: 2026-12-21 @ 700a833
 
 ## Purpose
 The web side of blueprints: the API devices push to and pull from, the browser pages for listing,
@@ -59,6 +59,27 @@ It parses the stored JSON with `BlueprintDocSchema`. If it is the old web editor
 document and the response says `legacy: true`. The next save stores the converted document; the
 original stays in history.
 
+### 3D model from blueprints
+
+`/app/blueprints/3d` turns 1–6 blueprints of one object into a solid. The user ticks blueprints
+and labels each with the view it shows (`front`, `side`, `top`, `section`, `detail`, `unknown`),
+plus free notes. `POST /api/blueprint/model3d` checks ownership of every blueprint, then
+`server/blueprint-model3d.ts` → `buildFromBlueprints` sends a compact JSON of the entities
+(no ids or styles, numbers rounded, dashed lines marked `hidden`, ≤ 400 per view) to the
+`jarvis-free` model (Groq's free `openai/gpt-oss-120b` through the gateway routing table, key
+`GATEWAY_KEY_D`). The model answers with a feature list, not a mesh: `extrude`/`cut` of a
+rect, circle or polygon on the `top` (XY), `front` (XZ) or `side` (YZ) plane, or a `revolve`,
+each marked `source: "drawing"` or `"guess"`, plus up to 5 questions (`lib/model3d.ts` →
+`Model3dSchema`). `checkReply` parses, validates and builds it; a reply that does not build, or
+has steps that fail, goes back to the model once with the problem as an instruction (2 tries).
+Polygons with no area or that cross themselves are refused (`outlineProblem`), and cuts reach
+1% past both faces so a cut flush with a face leaves no skin.
+
+The browser rebuilds the same feature list with `buildModel` (JSCAD booleans: union of the
+additions minus every cut), shows it in three.js (`model3d-viewer.tsx`, orbit controls, Z up,
+guessed steps outlined in amber) and exports a binary STL with three's `STLExporter`. Nothing
+is stored: rebuild with answers in the notes to refine it.
+
 ### Access control
 
 | Caller | Check |
@@ -114,7 +135,13 @@ grant nothing; access is decided by the API.
 | `web/src/components/blueprints/blueprint-grid.tsx` | `BlueprintsGrid`: lays out cards. |
 | `web/src/components/blueprints/blueprint-filters.tsx` | `BlueprintFiltersComponent`: search, sync status, modified window, sort. |
 | `web/src/components/blueprints/blueprint-detail-modal.tsx` | `BlueprintDetailModal`: tabbed details (overview, configuration, metadata, activity) with actions. |
-| `web/src/components/blueprints/blueprint-header.tsx` | `BlueprintsHeader`: page title and refresh. |
+| `web/src/components/blueprints/blueprint-header.tsx` | `BlueprintsHeader`: page title, "3D model" link and refresh. |
+| `web/src/app/api/blueprint/model3d/route.ts` | Build a 3D feature list from owned blueprints with the free model. |
+| `web/src/server/blueprint-model3d.ts` | `describeViews`, `SYSTEM_PROMPT`, `checkReply`, `buildFromBlueprints` (≤ 2 model calls, unmetered). |
+| `web/src/lib/model3d.ts` | `Model3dSchema`, `featureSolid`, `outlineProblem`, `buildModel`, `triangles`, `bounds`: the feature list → JSCAD solid, shared by server check and browser. |
+| `web/src/components/blueprints/model3d-builder.tsx` | `Model3dBuilder`: pick and label blueprints, notes, build, feature list with drawing/guess badges, questions. |
+| `web/src/components/blueprints/model3d-viewer.tsx` | `Model3dViewer` (three.js orbit view) and `downloadStl`. |
+| `web/src/app/(protected)/app/blueprints/3d/page.tsx` | The 3D model page. |
 | `web/src/components/blueprints/blueprint-stats.tsx` | `BlueprintStats`: stat cards; also used on the dashboard (`web/src/app/(protected)/app/page.tsx`). |
 | `web/src/components/blueprints/blueprint-skeleton.tsx` | `BlueprintCardSkeleton`, `BlueprintGridSkeleton`. |
 | `web/src/components/blueprints/README.md` | Old, stale component notes (see Gotchas). |
@@ -142,6 +169,7 @@ grant nothing; access is decided by the API.
 | `GET /api/blueprint/[blueprintId]/diff?a=…&b=…` | `requireBlueprint` | `a`, `b` = sha or `v<n>` | `{ success, summary, counts, a: { version, commitSha, doc }, b: {…}, changes: [{ kind, id, type, layer }], layers: [{ kind, id }], viewBox }` |
 | `POST /api/blueprint/[blueprintId]/restore` | `requireBlueprint` | `{ ref }` = sha or `v<n>` | `{ success, version, restoredFrom }`; 409 `already_current`; 422 if the stored version is invalid. |
 | `POST /api/blueprint/[blueprintId]/clone` | `requireBlueprint` | `{ name? }` (optional body) | 201 `{ success, id, name }`. Default name `<name>-copy`, then `-2`, `-3`… |
+| `POST /api/blueprint/model3d` | session (401); `ownsBlueprint` for each (404/403) | `{ views: [{ blueprintId, view }] (1..6), notes? (≤ 4000) }` | `{ model, upstream, attempts }`; 422 `empty_blueprint`; 503 `model_unavailable` when no free-model key is set; 502 `bad_model_reply` / upstream failure. |
 | `GET /api/workstation/blueprint/list/[workstationId]` | session; workstation's `userId` must match (403) | `recentOnly=true` (currently no effect) | Array of blueprint rows plus `lastModified`. Bare array, not wrapped. |
 | `GET /api/workstation/blueprint/recent` | session | `limit` (default 10) | Array of `{ id, name, workstationId, workstationName, createdBy, createdAt, updatedAt }` |
 | `GET /api/workstation/blueprint/stats` | session | none | `{ total, active, byWorkstation, recentActivity: [{ date, count }] }` |
@@ -151,6 +179,7 @@ grant nothing; access is decided by the API.
 | URL | Component |
 |---|---|
 | `/app/blueprints` | List page for the active workstation (`useActiveWorkstation`). |
+| `/app/blueprints/3d` | `Model3dBuilder`: 3D model from the active workstation's blueprints. |
 | `/app/blueprints/[workstationId]/[blueprintId]/[userId]/view` | `BlueprintViewer` |
 | `/app/blueprints/[workstationId]/[blueprintId]/[userId]/edit` | `BlueprintEditor`: tool keys from `TOOLS`, ⌘S save, ⌘Z / ⇧⌘Z undo/redo, ⌘A select all, arrows nudge by the grid step (×10 with shift), space to pan, Delete removes the selection. Warns before leaving with unsaved changes. |
 | `/app/blueprints/[workstationId]/[blueprintId]/[userId]/history` | `BlueprintHistory` |

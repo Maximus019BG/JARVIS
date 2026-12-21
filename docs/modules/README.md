@@ -40,7 +40,7 @@ module's **Files** table.
 | Sessions and approvals | `app/api/{session,approval,mobile}/`, `app/api/device/prompt/`, `server/steering.ts`, `server/db/queries/session.ts`, `components/{sessions,approvals}/`, `app/(protected)/app/sessions/`, `lib/{transcript-lines,notifications,session}.ts`, `lib/validation/mobile/` | [web/sessions-and-approvals](web/sessions-and-approvals/README.md) |
 | Gateway | `server/gateway/`, `app/api/gateway/`, `app/(protected)/app/usage/`, `lib/usage.ts` | [web/gateway](web/gateway/README.md) |
 | Vision | `server/{vision,hand}*`, `app/api/vision/`, `app/api/device/hand/`, `web/models/` | [web/vision](web/vision/README.md) |
-| Blueprints | `app/api/blueprint/`, `app/api/workstation/blueprint/`, `server/blueprint-*.ts`, `components/blueprints/`, `app/(protected)/app/blueprints/`, `lib/api/blueprint*.ts`, `lib/{blueprint-name,workstation-blueprints}.ts` | [web/blueprints](web/blueprints/README.md) |
+| Blueprints | `app/api/blueprint/`, `app/api/workstation/blueprint/`, `server/blueprint-*.ts`, `components/blueprints/`, `app/(protected)/app/blueprints/`, `lib/api/blueprint*.ts`, `lib/{blueprint-name,workstation-blueprints,model3d}.ts` | [web/blueprints](web/blueprints/README.md) |
 | Automations | `server/automations/`, `app/api/automations/`, `app/api/{device,workstation}/automation/`, `components/automations/`, `lib/automations/`, `lib/api/automations.ts`, `app/(protected)/app/automations/` | [web/automations](web/automations/README.md) |
 | MCP | `server/mcp/`, `app/api/mcp/`, `app/api/device/mcp-token/` | [web/mcp](web/mcp/README.md) |
 | Code projects | `app/api/code/`, `app/(protected)/app/code/` | [web/code-projects](web/code-projects/README.md) |
