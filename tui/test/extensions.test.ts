@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { run, type AgentEvent, type RunOptions } from "../src/agent/agent.ts"
 import { ConfigSchema } from "../src/config/config.ts"
+import { configDir } from "../src/config/paths.ts"
 import { loadExtensions } from "../src/extend/extensions.ts"
 import { init } from "../src/cli/init.ts"
 import { constantAsker, PermissionGate } from "../src/permission.ts"
@@ -164,6 +165,82 @@ describe("skills", () => {
     const output = endOf(events, "skill")?.output ?? ""
     expect(output).toContain("Run the pipeline, then verify.")
     expect(output).toContain("checklist.md")
+  })
+
+  describe("a global skill's supporting files", () => {
+    // `configDir` is a sandbox (test/setup.ts); the fake secret sits where the real one would.
+    const dir = join(configDir, "skills", "drafting")
+    const secret = join(configDir, "secrets.json")
+    const entities = join(dir, "references", "entities.md")
+
+    const call = async (tool: string, input: Record<string, unknown>) => {
+      const steps: MockPart[][] = [[{ type: "tool", id: "c1", name: tool, input }], [{ type: "text", text: "ok" }]]
+      return endOf((await turn(repo(), steps)).events, tool)
+    }
+    const open = (file: string) => call("skill", { name: "drafting", file })
+
+    beforeEach(() => {
+      put(join(dir, "SKILL.md"), "---\nname: drafting\ndescription: How to draw\n---\nDraw it.\n")
+      put(entities, "# Entities\n")
+      put(secret, "TOP-SECRET")
+    })
+    afterEach(() => {
+      rmSync(join(configDir, "skills"), { recursive: true, force: true })
+      rmSync(secret, { force: true })
+    })
+
+    test("are served by the skill tool, by relative or absolute path", async () => {
+      expect((await call("skill", { name: "drafting" }))?.output).toContain("- references/entities.md")
+      expect(await open("references/entities.md")).toMatchObject({ output: "# Entities\n", failed: false })
+      expect(await open(entities)).toMatchObject({ output: "# Entities\n", failed: false })
+    })
+
+    test("stay out of reach of the workspace file tools", async () => {
+      for (const [tool, input] of [
+        ["read", { filePath: entities }],
+        ["write", { filePath: entities, content: "x" }],
+        ["edit", { filePath: entities, oldString: "Entities", newString: "x" }],
+        ["glob", { pattern: "**/*", path: dir }],
+      ] as const) {
+        const result = await call(tool, input)
+        expect(result?.failed).toBe(true)
+        expect(result?.output).toContain("outside the workspace")
+      }
+    })
+
+    test("nothing outside the skill's own directory is served, nor a hidden file in it", async () => {
+      put(join(configDir, "skills", "drafting-other", "notes.md"), "TOP-SECRET")
+      put(join(dir, ".hidden"), "TOP-SECRET")
+      symlinkSync(secret, join(dir, "references", "link.md"))
+      symlinkSync(configDir, join(dir, "up"))
+      symlinkSync(join(dir, ".hidden"), join(dir, "visible.md"))
+      for (const file of [
+        "../../secrets.json",
+        "references/../../../secrets.json",
+        secret,
+        "../drafting-other/notes.md",
+        "references/link.md",
+        "up/secrets.json",
+        ".hidden",
+        "visible.md",
+      ]) {
+        const result = await open(file)
+        expect(result?.failed).toBe(true)
+        expect(result?.output).toContain("not a file of skill")
+        expect(result?.output).not.toContain("TOP-SECRET")
+      }
+    })
+
+    test("a missing file or a directory is an error, and a denied skill serves nothing", async () => {
+      expect((await open("references/nope.md"))?.output).toContain("file not found")
+      expect((await open("references"))?.output).toContain("file not found")
+      config.permission["skill:drafting"] = "deny"
+      try {
+        expect(await open("references/entities.md")).toMatchObject({ failed: true })
+      } finally {
+        delete config.permission["skill:drafting"]
+      }
+    })
   })
 
   test("the skill tool is absent when there are no skills", async () => {

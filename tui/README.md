@@ -219,7 +219,8 @@ Run the pipeline, wait for the smoke tests, then tag the release.
 ```
 
 `name` must be lowercase alphanumeric with single hyphens and match the directory
-name. Other files in the skill directory are listed to the model so it can read them.
+name. Other files in the skill directory are listed to the model, which opens them by
+calling `skill` again with `file` (read-only, hidden files excluded).
 Access is gated like any tool: `"permission": { "skill:deploy": "ask" }`.
 
 ### Tool loading

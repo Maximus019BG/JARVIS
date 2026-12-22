@@ -1,6 +1,6 @@
 # Install and setup
 
-Modules: [tui/cli](../modules/tui/cli/README.md), [tui/config](../modules/tui/config/README.md), [tui/extensions](../modules/tui/extensions/README.md), [tui/engineering](../modules/tui/engineering/README.md), [web/frontend-shell](../modules/web/frontend-shell/README.md), [web/database](../modules/web/database/README.md), [`k8s/`](../../k8s/README.md) · Verified: 2026-12-18 @ 95f63c6
+Modules: [tui/cli](../modules/tui/cli/README.md), [tui/config](../modules/tui/config/README.md), [tui/extensions](../modules/tui/extensions/README.md), [tui/engineering](../modules/tui/engineering/README.md), [web/frontend-shell](../modules/web/frontend-shell/README.md), [web/database](../modules/web/database/README.md), [`k8s/`](../../k8s/README.md) · Verified: 2026-12-22 @ 1fe4b4f
 
 ## Who and why
 
@@ -81,7 +81,8 @@ drawing daemon.
     - **Custom commands**: `commands/<name>.md` becomes `/<name>`. Its body is a prompt, and `$ARGUMENTS`
       takes the rest of the line. A file named like a built-in replaces it.
     - **Skills**: `skills/<name>/SKILL.md` with a `name` that matches the folder and a `description`. The
-      agent loads one through the `skill` tool.
+      agent loads one through the `skill` tool, which also opens the other files in the skill's folder,
+      read-only.
     - **Tools and plugins**: TypeScript files imported at startup. Load errors are shown, never fatal.
     - **Global assets**: the shipped agents and skills above. The drafting agents run without a shell,
       so they compute through the `engineering_calc` tool (`tui/src/engineering/formulas.ts`): 79 named

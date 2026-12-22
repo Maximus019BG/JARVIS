@@ -1,6 +1,6 @@
 # Extensions
 
-Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-22 @ e96c7ff
+Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-22 @ 1fe4b4f
 
 ## Purpose
 Everything a `.jarvis` directory (project or global) can add without forking jarvis: slash
@@ -38,8 +38,9 @@ Any failure is collected in `errors` and shown, never fatal.
    (`agent`, `sessionID`, `messageID`, `directory`, `worktree`, `abort`). Non-string results are
    JSON-stringified.
 2. `skill-tool.ts` → `skillTool` adds one `skill` tool whose description lists every skill's name
-   and description. Calling it gates (`tool: "skill"`), then returns the SKILL.md body plus a list
-   of supporting files (up to 40) in the skill folder.
+   and description. Calling it gates (`tool: "skill"`, subject = skill name), then returns the
+   SKILL.md body plus a list of supporting files (up to 40) in the skill folder. With `file` it
+   returns one of those files instead (`skill.ts` → `readSkillFile`, same gate, first 60k chars).
 3. `plugin.ts` → `fire` runs `chat.message` before sending, `permission.ask` inside the gate
    override, `event` for every agent event; `wrapTools` applies `tool.execute.before`/`after` to
    every tool (built-in, custom and MCP).
@@ -67,7 +68,7 @@ copies `agents/*.md` into `~/.config/jarvis/agents/` when absent and each skill 
 | `tui/src/extend/custom-tools.ts` | `loadCustomTools`, `customTools`, `toInputSchema`, `toolNameFor`, `CustomToolDefinition`, `CustomToolContext` |
 | `tui/src/extend/mcp.ts` | `startMcp`, `MCP_PREFIX`, `toolName`, `McpSession`, `McpStatus` |
 | `tui/src/extend/plugin.ts` | `loadPlugins`, `fire`, `wrapTools`, `PluginHooks`, `PluginInput`, `NO_PLUGINS` |
-| `tui/src/extend/skill.ts` | `loadSkills`, `skillFiles`, `Skill` |
+| `tui/src/extend/skill.ts` | `loadSkills`, `skillFiles`, `readSkillFile`, `Skill` |
 | `tui/src/extend/skill-tool.ts` | `skillTool`: the `skill` agent tool |
 | `tui/assets/global/agents/analyst.md` | `analyst` agent: reads usage/logs/metrics; no `write`/`edit` |
 | `tui/assets/global/agents/butler.md` | `butler` agent: conversational; no `write`/`edit`/`bash` |
@@ -106,7 +107,7 @@ copies `agents/*.md` into `~/.config/jarvis/agents/` when absent and each skill 
 | `event` | `{event}` | observe every `AgentEvent` |
 | `tool` | — | extra tools, same shape as `tools/*.ts` |
 
-**Agent tools**: `skill` (`name`), and `mcp_<server>_<tool>` for each MCP tool.
+**Agent tools**: `skill` (`name`, `file?`), and `mcp_<server>_<tool>` for each MCP tool.
 
 **Built-in slash commands** (`BUILTIN_COMMANDS`, executed in `ui/builtin-commands.ts`): `help`,
 `new`, `clear`, `compact`, `model`, `agent`, `sessions`, `export`, `retry`, `undo`, `redo`,
@@ -137,10 +138,11 @@ the same name replaces the built-in entry.
   under their own name, which defaults to `allow`; MCP defaults to `ask`.
 - `wrapTools` runs `tool.execute.before` before the tool's own gate check, so a plugin can change
   the arguments the user is then asked to approve.
-- `skill` returns supporting-file paths relative to the skill folder. Global skills live in
-  `~/.config/jarvis/skills/`, outside the workspace, and `read` refuses paths outside cwd, so an
-  agent with `bash: false` (`draftsman`, `butler`) cannot open a global skill's `references/`
-  files. Only the SKILL.md body reaches it.
+- Global skills live in `~/.config/jarvis/skills/`, outside the workspace, so `read`, `glob`,
+  `write` and `edit` refuse their files. `skill` with `file` is the only file tool that reaches
+  them, and only for reading. The config directory also holds the secrets, so `readSkillFile`
+  compares paths after resolving symlinks, stays under that one skill's folder, and refuses
+  hidden files.
 - A plugin file runs every exported function as a factory; export helpers from somewhere else.
 - `toInputSchema` with a record of foreign zod schemas depends on zod v4 internals
   (`ponytail:` in `custom-tools.ts`); a single `z.object({...})` always works.
@@ -154,7 +156,7 @@ Run from `tui/`: `bun test`.
 
 | Test | Covers |
 |---|---|
-| `tui/test/extensions.test.ts` | custom tools, skills, plugins, `init` scaffold, hooks inside `run` |
+| `tui/test/extensions.test.ts` | custom tools, skills (incl. the supporting-file boundary), plugins, `init` scaffold, hooks inside `run` |
 | `tui/test/mcp.test.ts` | `startMcp`, MCP tool gating |
 | `tui/test/discover.test.ts` | markdown commands and agents from `.jarvis` |
 | `tui/test/boot.test.ts` | extension counts and errors in the UI boot report |

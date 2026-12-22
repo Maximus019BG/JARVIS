@@ -1,6 +1,6 @@
 # Tools
 
-Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-12-22 @ e96c7ff
+Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-12-22 @ 1fe4b4f
 
 ## Purpose
 The built-in tools the agent can call (file I/O, shell, search, web fetch, todo, subagents,
@@ -41,7 +41,8 @@ Derived gates share the `granted` set, so "always" survives agent switches.
 
 **File safety** (`context.ts`): `resolvePath` refuses any path outside `ctx.cwd`, compared after
 resolving symlinks (`realPath`, through the nearest existing ancestor for files not written
-yet), so a link in the repo pointing elsewhere is no way out. `read` records
+yet), so a link in the repo pointing elsewhere is no way out. A global skill's files are outside
+too; the `skill` tool serves those ([extensions](../extensions/README.md)). `read` records
 each file's mtime in `ctx.read` (`markRead`); `edit` refuses a file not in the map or whose mtime
 changed since. `write`/`edit` call `snapshot.ts` → `record` before writing, then `check.ts` →
 `runChecks`, which runs `config.check` commands for matching globs (with `$FILE` substituted) and
@@ -73,7 +74,7 @@ spawns `bash -c` with stdout/stderr to a log file; `bash_output` reads it and ca
 |---|---|
 | `tui/src/permission.ts` | `PermissionGate`, `resolvePermission`, `DEFAULT_RULES`, `PermissionDenied`, `constantAsker`, request/answer types |
 | `tui/src/tools/index.ts` | `builtinTools`, `gateTools`, `filterTools`, `portableSchema(s)`, re-exports `ToolError`, `MAX_DEPTH` |
-| `tui/src/tools/context.ts` | `ToolContext`, `ToolError`, `resolvePath`, `markRead`, `displayPath`, `clip` |
+| `tui/src/tools/context.ts` | `ToolContext`, `ToolError`, `resolvePath`, `realPath`, `markRead`, `displayPath`, `clip` |
 | `tui/src/tools/ask.ts` | `ask`: multiple-choice question to the user |
 | `tui/src/tools/background.ts` | `bash_output`, `startBackground`, `startedBackground`, `killBackground` |
 | `tui/src/tools/bash.ts` | `bash` |
@@ -137,7 +138,7 @@ in its list of tools that are safe to run unasked. Config: `permission` (e.g.
   `code/tools.ts`, `engineering/formulas.ts`, `pi/camera.ts` and `pi/items-client.ts`
   (`find_item`), `extend/mcp.ts` (`MCP_PREFIX`), `agent/repair.ts`, `config/paths.ts`.
 - Used by: [agent](../agent/README.md) (`agent.ts`), [extensions](../extensions/README.md)
-  (`ToolContext`, `ToolError`, `ToolSet`), `blueprint/*-tool.ts`, `code/tools.ts`,
+  (`ToolContext`, `ToolError`, `ToolSet`, `realPath`, `clip`), `blueprint/*-tool.ts`, `code/tools.ts`,
   [UI](../ui/README.md) (`use-turn.ts` for undo/redo, `start.tsx` for `killBackground`,
   `ui/components/dialog.tsx` for permission types), [cli](../cli/README.md) (`constantAsker`).
 

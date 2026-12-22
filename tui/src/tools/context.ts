@@ -56,7 +56,7 @@ export type ToolContext = {
  * `path` with every symlink resolved. A path that doesn't exist yet (a file about to be
  * written) resolves through its nearest existing ancestor.
  */
-function realPath(path: string): string {
+export function realPath(path: string): string {
   const missing: string[] = []
   let dir = path
   while (!lstatSync(dir, { throwIfNoEntry: false })) {
