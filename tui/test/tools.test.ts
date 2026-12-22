@@ -422,6 +422,10 @@ describe("webfetch", () => {
     expect(text).toContain("Third")
   })
 
+  test("comments, line breaks and unclosed tags", () => {
+    expect(textFromHtml("<!doctype html><p>a<!-- <b>no</b> --><br>b</p><svg><text>no</text></svg>1 < 2<script>no")).toBe("a\nb\n 1 < 2")
+  })
+
   test("refuses anything that is not http(s)", async () => {
     const { tools } = setup()
     expect(call(tools.webfetch, { url: "file:///etc/passwd" })).rejects.toThrow(/only http/)

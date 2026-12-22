@@ -25,12 +25,20 @@ function parseUrl(url: string): URL {
  * fine from rough text.
  */
 export function textFromHtml(html: string): string {
-  return html
-    .replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<\/(p|div|li|tr|h[1-6]|section|article)>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+  return new HTMLRewriter()
+    .on("*", {
+      element(el) {
+        if (/^(script|style|noscript|svg)$/.test(el.tagName)) return void el.replace(" ")
+        if (el.tagName === "br") el.before("\n")
+        else if (/^(p|div|li|tr|h[1-6]|section|article)$/.test(el.tagName)) el.after("\n")
+        el.removeAndKeepContent()
+      },
+    })
+    .onDocument({
+      doctype: (doctype) => void doctype.remove(),
+      comments: (comment) => void comment.remove(),
+    })
+    .transform(html)
     .replace(/&nbsp;/g, " ")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")

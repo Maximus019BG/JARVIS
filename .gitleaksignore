@@ -1,0 +1,3 @@
+# Reviewed false positives, by fingerprint. Never add a real key here: rotate it instead.
+# A dummy key (alphabet and digits) in the test that checks keys are scrubbed from errors.
+8f2bf85eec6e6ee6b12391ef75ffc9f52e1a132c:tui/test/provider-runtime.test.ts:generic-api-key:160

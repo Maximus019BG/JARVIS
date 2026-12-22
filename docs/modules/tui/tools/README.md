@@ -1,6 +1,6 @@
 # Tools
 
-Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-12-22 @ 1fe4b4f
+Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-12-22 @ 6d37c96
 
 ## Purpose
 The built-in tools the agent can call (file I/O, shell, search, web fetch, todo, subagents,
@@ -91,7 +91,7 @@ spawns `bash -c` with stdout/stderr to a log file; `bash_output` reads it and ca
 | `tui/src/tools/todo.ts` | `todo` |
 | `tui/src/tools/tool-search.ts` | `tool_search` |
 | `tui/src/tools/vision.ts` | `find_item`: webcam snapshot matched on the paired cloud; then `ctx.showItems` opens the live identify screen |
-| `tui/src/tools/webfetch.ts` | `webfetch`, `textFromHtml` |
+| `tui/src/tools/webfetch.ts` | `webfetch`, `textFromHtml` (HTML to rough text with Bun's `HTMLRewriter`) |
 | `tui/src/tools/write.ts` | `write` |
 
 ## Interfaces

@@ -29,6 +29,8 @@ describe("thread sizes", () => {
   test("nonsense is refused, not guessed", () => {
     for (const size of ["", "6", "M7", "M6x9", "M0", "1/4-20"]) expect(parseThread(size), size).toBeUndefined()
     expect(() => draw(thread({ size: "M7" }))).toThrow("cannot read thread size")
+    // Long runs of spaces used to make the pattern quadratic (CodeQL js/polynomial-redos).
+    expect(parseThread(`M6${" ".repeat(200_000)}y`)).toBeUndefined()
   })
 })
 

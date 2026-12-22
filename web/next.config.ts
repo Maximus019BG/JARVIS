@@ -13,8 +13,11 @@ import type { NextConfig } from "next";
  * If you need custom Babel config, use a `babel.config.js` or `.babelrc` in this `web/` folder.
  */
 const config: NextConfig = {
-  /** Self-contained server for the Docker image (web/Dockerfile). Traced from the repo root. */
-  output: "standalone",
+  /**
+   * Self-contained server for the Docker image (web/Dockerfile). Traced from the repo root.
+   * Vercel packages the build itself, and its builds have failed since this was turned on there.
+   */
+  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(__dirname, ".."),
   /**
    * The blueprint engine lives in `../tui/src/blueprint` and is imported as `@blueprint/*`.

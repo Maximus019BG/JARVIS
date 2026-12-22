@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ e96c7ff
+Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ 6d37c96
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit

@@ -1,6 +1,6 @@
 # Vision
 
-Code: `web/src/server/vision.ts`, `web/src/server/hand/`, `web/src/app/api/vision/`, `web/src/app/api/device/hand/`, `web/models/` · Verified: 2026-10-16 @ 3a9c2d9
+Code: `web/src/server/vision.ts`, `web/src/server/hand/`, `web/src/app/api/vision/`, `web/src/app/api/device/hand/`, `web/models/` · Verified: 2026-12-22 @ 6d37c96
 
 ## Purpose
 Runs the camera models for paired devices, so a laptop or a Pi needs no ONNX runtime and no
@@ -129,7 +129,7 @@ Model sources and retraining: [web/models/hand/README.md](../../../../web/models
 - **The hand route checks no scope.** `/api/device/hand` only verifies the ticket signature, and `/api/device/hand/ticket` issues a ticket to any active device. Hand tracking therefore needs no `vision` scope; only the item routes check one.
 - **One inference at a time per instance** (`serial`, `ponytail:`). Throughput comes from more instances, not from concurrency within one.
 - **The model READMEs talk about dropping files in.** All five model files are committed under `web/models/`. The TUI's local path downloads its own copies into `<dataDir>/models` (`jarvis pi models`).
-- **Only linux-x64 is traced** for `onnxruntime-node`. A standalone build for another platform needs that platform's binary added to `outputFileTracingIncludes`.
+- **Only linux-x64 is traced** for `onnxruntime-node`. `output: "standalone"` is for the Docker image only, off on Vercel. A standalone build for another platform needs that platform's binary added to `outputFileTracingIncludes`.
 - **Body limits:**
 
   | Route | Limit |

@@ -47,7 +47,7 @@ export type ThreadSize = { name: string; d: number; pitch: number }
 
 /** Nominal diameter and pitch in millimetres, or undefined for anything unreadable. */
 export function parseThread(size: string): ThreadSize | undefined {
-  const match = /^\s*m\s*(\d+(?:\.\d+)?)\s*(?:[x×*]\s*(\d+(?:\.\d+)?))?\s*$/i.exec(size)
+  const match = /^m\s*(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?$/i.exec(size.trim())
   if (!match) return undefined
   const d = Number(match[1])
   const pitch = match[2] ? Number(match[2]) : COARSE[String(d)]
