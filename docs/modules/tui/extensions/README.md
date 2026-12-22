@@ -1,6 +1,6 @@
 # Extensions
 
-Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-18 @ 29fdffd
+Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-22 @ e96c7ff
 
 ## Purpose
 Everything a `.jarvis` directory (project or global) can add without forking jarvis: slash
@@ -71,11 +71,11 @@ copies `agents/*.md` into `~/.config/jarvis/agents/` when absent and each skill 
 | `tui/src/extend/skill-tool.ts` | `skillTool`: the `skill` agent tool |
 | `tui/assets/global/agents/analyst.md` | `analyst` agent: reads usage/logs/metrics; no `write`/`edit` |
 | `tui/assets/global/agents/butler.md` | `butler` agent: conversational; no `write`/`edit`/`bash` |
-| `tui/assets/global/agents/draftsman.md` | `draftsman` agent: blueprints only; no `write`/`edit`/`bash` |
+| `tui/assets/global/agents/draftsman.md` | `draftsman` agent: blueprints only, threads through `blueprint_thread`; no `write`/`edit`/`bash` |
 | `tui/assets/global/agents/mechanic.md` | `mechanic` agent: firmware and hardware bring-up; full tools |
 | `tui/assets/global/agents/sentry.md` | `sentry` agent: reports problems without fixing; no `write`/`edit` |
-| `tui/assets/global/skills/blueprint-drafting/SKILL.md` | Blueprint fundamentals: tools, coordinates, batching, dimensioning |
-| `tui/assets/global/skills/blueprint-drafting/references/entities.md` | Entity and op reference |
+| `tui/assets/global/skills/blueprint-drafting/SKILL.md` | Blueprint fundamentals: tools, coordinates, batching, threads, dimensioning |
+| `tui/assets/global/skills/blueprint-drafting/references/entities.md` | Entity and op reference, including the `thread` op |
 | `tui/assets/global/skills/building-blueprints/SKILL.md` | Floor plans, sections, elevations to EN/Eurocode |
 | `tui/assets/global/skills/building-blueprints/references/construction.md` | Construction reference |
 | `tui/assets/global/skills/building-blueprints/references/physics.md` | Building physics reference |

@@ -801,7 +801,7 @@ You can remap gestures and tune them under `vision` in `jarvis.jsonc`:
 
 `read`, `write`, `edit`, `bash`, `glob`, `grep`, `list`, `todo`, `webfetch`,
 `bash_output`, `engineering_calc`, `blueprint`, `blueprint_edit`, `blueprint_view`,
-`blueprint_symbol`, `blueprint_check`, `blueprint_sync`, plus `ask` when there is a user
+`blueprint_symbol`, `blueprint_thread`, `blueprint_check`, `blueprint_sync`, plus `ask` when there is a user
 to answer it, `task` when subagents can be spawned, `skill` when skills exist, anything in
 `.jarvis/tools/`, and every MCP tool. That set is listed to the model in the system prompt,
 because a model not told which tools exist invents one — and some gateways reject the whole

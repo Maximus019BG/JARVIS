@@ -1,6 +1,6 @@
 # Blueprints (web)
 
-Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts`, `web/src/lib/model3d.ts` · Verified: 2026-12-21 @ 700a833
+Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts`, `web/src/lib/model3d.ts` · Verified: 2026-12-22 @ e96c7ff
 
 ## Purpose
 The web side of blueprints: the API devices push to and pull from, the browser pages for listing,
@@ -125,6 +125,7 @@ grant nothing; access is decided by the API.
 | `web/src/components/blueprints/editor/use-editor-doc.ts` | `useEditorDoc`: base document plus op journal, undo/redo, save with `expectedVersion`. |
 | `web/src/components/blueprints/editor/toolbar.tsx` | `EditorToolbar`, `TOOLS` (with lucide icons), `Tool`. |
 | `web/src/components/blueprints/editor/symbol-palette.tsx` | `SymbolPalette` (search, SVG thumbnails via `toSvg`, rotate and scale) and `symbolOp`, which emits a `place` op. |
+| `web/src/components/blueprints/editor/thread-panel.tsx` | `ThreadPanel`: hole or rod, size, through, depth for the thread tool. Shown in the Object tab while that tool is out. |
 | `web/src/components/blueprints/editor/properties-panel.tsx` | Edits the selection with `update` and `restyle` ops, the sheet with `setView`. Values commit on blur or Enter (one undo step). |
 | `web/src/components/blueprints/editor/layers-panel.tsx` | Active layer, visibility, `addLayer` and `setLayer` ops. |
 | `web/src/components/blueprints/editor/check-panel.tsx` | Runs `checkDoc` in the browser on the unsaved document; click a finding to select it. |

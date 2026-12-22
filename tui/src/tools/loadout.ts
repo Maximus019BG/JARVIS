@@ -44,6 +44,7 @@ const SUMMARIES: Record<string, string> = {
   blueprint_edit: "Draw on a blueprint: add or move geometry, place parts, wire ports together",
   blueprint_symbol: "Find and place standard IEC electrical, architectural and IoT symbols",
   blueprint_sync: "Push or pull a blueprint's history to the paired cloud account",
+  blueprint_thread: "Draw a screw thread: a threaded (tapped) hole or a threaded rod, from the end or cut open from the side",
   blueprint_view: "Render a blueprint as braille, SVG or JSON, at any commit",
   code_project: "Create code projects and push or pull them to the JARVIS cloud or a git remote such as GitHub",
   engineering_calc: "Electrical, structural, building-physics and IoT formulas, to EU standards",
@@ -61,6 +62,7 @@ const SUMMARIES: Record<string, string> = {
 const GROUPS: Record<string, string[]> = {
   blueprint_edit: ["blueprint", "blueprint_view", "blueprint_check"],
   blueprint_symbol: ["blueprint", "blueprint_view", "blueprint_check"],
+  blueprint_thread: ["blueprint", "blueprint_view", "blueprint_check"],
 }
 
 /** First sentence of a description, for an MCP or custom tool with no hand-written summary. */

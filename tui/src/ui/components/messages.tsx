@@ -13,7 +13,7 @@ const OUTPUT_LINES = 8
 const REASONING_LINES = 3
 const FLASH_MS = 200
 /** Tools whose output is a picture or a report — the answer itself, not a status line. */
-const DRAWS = new Set(["blueprint_edit", "blueprint_view", "blueprint_symbol", "blueprint_check"])
+const DRAWS = new Set(["blueprint_edit", "blueprint_view", "blueprint_symbol", "blueprint_thread", "blueprint_check"])
 /** Lines a drawing keeps: the 22-row braille render plus its caption, with room to spare. */
 const DRAWN_LINES = 30
 

@@ -1,6 +1,6 @@
 # Blueprint editing
 
-Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,pick,tools,symbol-tool}.ts` · Verified: 2026-10-14 @ c9135de
+Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,pick,tools,symbol-tool,thread,thread-tool}.ts` · Verified: 2026-12-22 @ e96c7ff
 
 ## Ops
 
@@ -20,6 +20,7 @@ Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arran
 | `setView` | `viewBox` | Changes the sheet. |
 | `place` | `symbol`, `at`, `rotate?`, `scale?`, `layer?`, `label?`, `labelOffset?` | Places a library symbol and records a part. See [Placing](#placing-symbols). |
 | `connect` | `from`, `to`, `layer?`, `label?` | Wires two ports (`"REF.PORT"`) and records a net. See [Routing](#routing). |
+| `thread` | `kind` (`internal` hole \| `external` rod), `size` (`M6`, `M6x0.75`), `at`, `to?`, `also?`, `depth?`, `through?`, `layer?`, `label?` | Draws a screw thread. See [Threads](#threads). |
 | `arrange` | `refs?` | Snaps parts to the grid and separates overlaps. Omitted `refs` means every part. |
 
 The `add` payload is a flat schema (`FlatEntitySchema`): `type` plus every entity field, all
@@ -95,6 +96,24 @@ Safety properties, from the file header:
   exception: one ground symbol can take many GND pins.
 - Junction dots and building symbols are never auto-wired.
 - `wiredPairs(ops)` names every pair drawn, for the summary.
+
+## Threads
+
+`thread.ts` → `threadEntities` turns a `thread` op into ordinary entities, drawn by ISO 6410-1:
+
+- No `to`: the end view. A hole is a thick full circle (minor diameter) inside a thin
+  three-quarter arc (major diameter); a rod is the reverse. Centre lines cross in it.
+- With `to`: the side view along `at` → `to`. A rod is drawn as it looks. A hole is cut open: the
+  material is hatched, the hole is empty, and a blind one ends in the drill cone. `through` leaves
+  out the cone and the closed end.
+- `also` repeats an end view; all of them share one label ("4 × M6 threaded holes").
+- The label is plain words and sits above the thread, or below it at the top of the sheet. `label`
+  replaces it, `""` removes it.
+
+Coarse pitches M2 to M24 are built in; any other size needs its pitch. Sizes are millimetres and are
+converted to the drawing's units. The two circles are kept at least 0.7 mm apart (less under M5) so
+a small thread still shows two lines, which means the minor diameter is not exact and must not be
+measured off the drawing. Clearance holes, countersinks and inch threads are not covered.
 
 ## Routing
 
@@ -209,6 +228,7 @@ Built in `tools.ts` and `symbol-tool.ts`, each a factory `(ctx: ToolContext, roo
 | `blueprint_edit` | `name`, `ops` (≥ 1 `Op`), `message?`, `view?` | `readOrCreate`, `applyOps`, permission prompt (detail is the full serialized result), `writeDoc`. Returns the sha, summary, added/removed ids, warnings first, then a 76×22 braille preview. Creates the blueprint if missing. |
 | `blueprint_view` | `name`, `format`: `braille` (default) \| `svg` \| `json`; `view?`, `layers?`, `at?` (commit sha) | Read-only. `json` is the exact `serialize` output, including `parts` and `nets`. |
 | `blueprint_symbol` | `action`: `list` \| `place`; `name?`, `domain?`, `query?`, `placements?` (array of `{ symbol, at, rotate?, scale?, layer?, label?, labelOffset? }`), the same fields flat at top level, `message?` | `list` prints qualified names, port counts, descriptions, standards. `place` turns each placement into a `place` op, applies, prompts, commits, and reports each part's ref and `REF.1..REF.n` port range. A single flat placement is accepted because some providers flatten the array. |
+| `blueprint_thread` | `name`, `view` (`front` \| `side`), the `thread` op's fields, `message?` | Applies one `thread` op, prompts, commits, and reports the label and the ids. The same op works inside `blueprint_edit`; the tool exists because a model asked for a thread looks for one by name. `view` is required so that a cut view cannot be forgotten; a `side` view needs `depth` (then it points down) or `to`. |
 | `blueprint_check` | `name`, `domain`: `general` (default) \| `building` \| `electrical` \| `iot` | Read-only `checkDoc` + `formatReport`. |
 | `blueprint_sync` | `action`: `push` \| `pull` \| `status`; `name` | See [sync-and-history](sync-and-history.md). `push`/`pull` prompt; `status` does not. |
 

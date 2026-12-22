@@ -1,6 +1,6 @@
 # UI: commands and keys
 
-Code: `tui/src/ui/builtin-commands.ts`, `tui/src/ui/provider-command.ts`, `tui/src/ui/stats-command.ts`, `tui/src/ui/code-command.ts`, `tui/src/ui/blueprint-command.ts`, `tui/src/ui/speak-command.ts`, `tui/src/config/keybinds.ts` · Verified: 2026-10-16 @ 8cde74a
+Code: `tui/src/ui/builtin-commands.ts`, `tui/src/ui/provider-command.ts`, `tui/src/ui/stats-command.ts`, `tui/src/ui/code-command.ts`, `tui/src/ui/blueprint-command.ts`, `tui/src/ui/speak-command.ts`, `tui/src/config/keybinds.ts` · Verified: 2026-12-22 @ e96c7ff
 
 Part of the [UI module](README.md). User-facing usage is in [`tui/README.md`](../../../../tui/README.md).
 
@@ -133,7 +133,7 @@ Each overlay owns the keyboard while open (`App`'s handler returns early), excep
 | `VisionView` (learn) | `b` empty shot (nothing in the box, needed once), `space` shot, `backspace` drop last shot, `enter` teach, arrows move the box, `+` / `-` resize, `c` camera ↔ projector view, `esc` close | `tui/src/ui/components/vision-view.tsx` → `VisionView` |
 | `VisionView` (find) | `↑` / `↓` pick an item, `enter` find only that one, `a` find all, `c` camera ↔ projector view, `esc` or `q` close | same |
 | `CalibrateView` | pinch each marker, `backspace` drop the last point, `r` start over, `enter` / `esc` close | `tui/src/ui/components/calibrate-view.tsx` → `CalibrateView` |
-| `BlueprintEditor` | tool keys from `tui/src/blueprint/draw.ts` → `TOOLS` (`v` select, `f` hand on/off, `l` line, `p` polyline, `r` rect, `c` circle, `a` arc, `t` text, `d` dimension, `s` symbol), arrows move the cursor (`shift` ×10), `ctrl+arrows` pan, `enter` start/finish a shape or select, `n` connect ports, `A` arrange, `x` delete selection, `u` undo, `ctrl+r` redo, `w` save, `tab` next layer, `+` / `-` zoom, `0` fit, `g` grid, `esc` or `q` backs out one level then closes (saving) | `tui/src/ui/components/blueprint-editor.tsx` → `BlueprintEditor` |
+| `BlueprintEditor` | tool keys from `tui/src/blueprint/draw.ts` → `TOOLS` (`v` select, `f` hand on/off, `l` line, `p` polyline, `r` rect, `c` circle, `a` arc, `t` text, `d` dimension, `s` symbol, `h` thread; with it out, `[` / `]` size, `k` hole or rod, `o` through), arrows move the cursor (`shift` ×10), `ctrl+arrows` pan, `enter` start/finish a shape or select, `n` connect ports, `A` arrange, `x` delete selection, `u` undo, `ctrl+r` redo, `w` save, `tab` next layer, `+` / `-` zoom, `0` fit, `g` grid, `esc` or `q` backs out one level then closes (saving) | `tui/src/ui/components/blueprint-editor.tsx` → `BlueprintEditor` |
 
 Polyline and arc need three points and report "needs the web editor" from the terminal.
 

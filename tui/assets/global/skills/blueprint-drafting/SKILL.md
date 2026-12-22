@@ -6,7 +6,7 @@ description: How to build precise 2D technical drawings with the blueprint tools
 # Blueprint drafting
 
 A blueprint is an ordered list of entities on a sheet, stored as JSON and committed to git
-on every edit. Five tools:
+on every edit. Six tools:
 
 | Tool | For |
 |---|---|
@@ -14,6 +14,7 @@ on every edit. Five tools:
 | `blueprint_edit` | draw — takes a list of ops, commits, returns a picture |
 | `blueprint_view` | look — `braille` to see, `svg` to export, `json` for exact data |
 | `blueprint_symbol` | find and place standard symbols; returns their connection points |
+| `blueprint_thread` | draw a screw thread: a threaded hole or a threaded rod |
 | `blueprint_check` | review a finished drawing against geometry and domain rules |
 
 Plus `engineering_calc` for any number the drawing depends on. **Use it rather than
@@ -63,7 +64,8 @@ Entity ids (`e1`, `e2`, …) are assigned on `add`, in order. The reply lists wh
 Reach for the most specific one that fits:
 
 - Four straight sides, axis-aligned → `rect`, not four `line`s.
-- A full round hole → `circle`, not a closed `path`.
+- A full round **smooth** hole → `circle`, not a closed `path`.
+- A hole or rod with a **thread** → `blueprint_thread`, never plain circles.
 - Part of a circle → `arc`. Fillets and rounded corners are arcs.
 - A chain of straight segments → one `polyline`, not many `line`s.
 - Anything with a real curve → `path` with `C` (cubic) or `Q` (quadratic).
@@ -115,6 +117,22 @@ Rules that make a drawing readable:
 - Keep dimension lines outside the part. Offsets of 8–15 mm clear most outlines.
 - Stagger parallel dimensions by 8 mm or so, largest furthest out, so they do not collide.
 - Dimension every size someone needs to make the part, and no size twice.
+
+## Threads
+
+A plain circle says "smooth hole". For anything a screw turns into, or any threaded rod,
+use `blueprint_thread`:
+
+```json
+{"name": "bracket", "kind": "internal", "size": "M6", "view": "front", "at": [20, 20], "also": [[60, 20]], "depth": 12}
+{"name": "bracket", "kind": "internal", "size": "M6", "view": "side", "at": [110, 20], "depth": 12}
+```
+
+The first is the view from above. The second is the same hole cut open from the
+side: the hatched area is material, the empty area is the hole. Draw both when the depth
+matters. `kind: "external"` is a rod or bolt. A side view points
+down unless `to` says where it ends. Say `"through": true` when the hole comes out
+the other side. If the size is not given, ask or state the size you assumed.
 
 ## Repeated parts and symbols
 

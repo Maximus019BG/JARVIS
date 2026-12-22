@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-10-14 @ c9135de
+Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ e96c7ff
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit
@@ -59,6 +59,7 @@ app compile it through the `@blueprint/*` alias (see [web/blueprints](../../web/
 | `tui/src/blueprint/geom.ts` | Affine matrices, `flatten` (every entity to polylines), `bbox`, `textBox`, `transform`. |
 | `tui/src/blueprint/render-braille.ts` | `renderCells` and `renderBraille`: draws a document as Unicode braille, with a layer per cell. `autoView` fits the content. |
 | `tui/src/blueprint/render-svg.ts` | `toSvg`: SVG export with real arcs and béziers. |
+| `tui/src/blueprint/thread.ts` | Screw threads (ISO 6410-1) as ordinary entities: `threadEntities`, `parseThread`, `hatch`, `threadFrom` (what a click or drag draws), `wholeThreads` (selection). |
 | `tui/src/blueprint/draw.ts` | The drawing tool model (`TOOLS`, `shapeFrom`) shared by the terminal editor. |
 | `tui/src/blueprint/pick.ts` | Selection geometry: `hitTest`, `entitiesWithin`, `gridStep`. |
 | `tui/src/blueprint/fit.ts` | `fitStroke`: turns a hand-drawn stroke into one clean entity (smooth, simplify, classify, snap). |
@@ -66,8 +67,9 @@ app compile it through the `@blueprint/*` alias (see [web/blueprints](../../web/
 | `tui/src/blueprint/store.ts` | The git-backed store: `safeName`, `readDoc`, `readOrCreate`, `writeDoc`, `deleteDoc`, `history`, `docAt`, `listBlueprints`. Also exports `git` and `gitOrThrow` for `tui/src/code/`. |
 | `tui/src/blueprint/sync.ts` | `push`, `pull` and `status` against the web API. Exports `call`, the authenticated fetch helper other modules reuse. |
 | `tui/src/blueprint/credentials.ts` | Reads and writes the device pairing file (`credentials.json`, mode 0600). |
-| `tui/src/blueprint/tools.ts` | The agent tools `blueprint`, `blueprint_edit`, `blueprint_view`, `blueprint_check`, `blueprint_sync`, and `blueprintTools`, which also adds `blueprint_symbol`. |
+| `tui/src/blueprint/tools.ts` | The agent tools `blueprint`, `blueprint_edit`, `blueprint_view`, `blueprint_check`, `blueprint_sync`, and `blueprintTools`, which also adds `blueprint_symbol` and `blueprint_thread`. |
 | `tui/src/blueprint/symbol-tool.ts` | The `blueprint_symbol` tool: `list` searches the libraries, `place` applies `place` ops. |
+| `tui/src/blueprint/thread-tool.ts` | The `blueprint_thread` tool: one `thread` op with a blueprint name. |
 | `tui/src/blueprint/symbols/index.ts` | `BlueprintSymbol` type, `LIBRARIES`, `DOMAINS`, `GRID`, `findSymbol`, `searchSymbols`, `roleOf` (pin supply role) and `portDirs` (derived pin directions). |
 | `tui/src/blueprint/symbols/electrical.ts` | `ELECTRICAL`: 151 IEC 60617 schematic and installation symbols on the 2.54 mm grid. |
 | `tui/src/blueprint/symbols/building.ts` | `BUILDING`: 123 architectural plan symbols at real size in millimetres (no grid). |
@@ -84,6 +86,7 @@ parameters are in [editing](editing.md#agent-tools).
 | `blueprint_edit` | apply `ops` and commit | always |
 | `blueprint_view` | render as `braille`, `svg` or `json`, optionally `at` a commit | never |
 | `blueprint_symbol` | `list`, `place` | `place` |
+| `blueprint_thread` | draw one threaded hole or rod and commit | always |
 | `blueprint_check` | run `checkDoc` for a domain | never |
 | `blueprint_sync` | `push`, `pull`, `status` | `push`, `pull` |
 
@@ -133,7 +136,14 @@ used by `check.ts`), the `git` binary.
   symbol or ref. Tools apply before the permission prompt, so nothing partial is written.
 - **`blueprint_check` never passes what it cannot read.** Unannotated items go in a NOT CHECKED
   list. Keep it that way when adding rules.
-- `ponytail:` shortcuts in this folder: `routeWire` tries five orthogonal shapes per escape pair,
+- **A thread is not an entity type.** An older build rejects a whole document over one unknown type,
+  so a thread is circles, arcs, lines and paths sharing a `thread-<n>-` id prefix. That prefix is the
+  only grouping: selection code must go through `wholeThreads`, or a drag tears the thread apart.
+- **Tool schema field order matters.** Some model servers decode a tool call against the schema and
+  allow properties only in the listed order. With `type` listed last in the `add` entity, no model
+  could send `at`, `w` or `h` for a rect. Keep the field a model writes first (`type`, `op`) first.
+- `ponytail:` shortcuts in this folder: a thread keeps its size only in its label, so resizing is
+  delete and redraw; `routeWire` tries five orthogonal shapes per escape pair,
   with no grid search; `textCorners` uses a fixed 0.6 em glyph advance; `transform` scales radii
   by the mean scale (no ellipse entity); `pull` fetches the whole history each time.
 
@@ -144,6 +154,7 @@ used by `check.ts`), the `git` binary.
 | `tui/test/blueprint-core.test.ts` | Flat `add` validation, `serialize`, geometry, `applyOps`, both renderers, parts. |
 | `tui/test/blueprint-wiring.test.ts` | Routing, auto-wiring, polarity, stale nets, labels, merge of nets. |
 | `tui/test/blueprint-symbols.test.ts` | Every library symbol is valid; `findSymbol`, `searchSymbols`, `blueprint_symbol`. |
+| `tui/test/blueprint-thread.test.ts` | Thread sizes, both views, hatching, labels, ids, `threadFrom`, `wholeThreads`, `blueprint_thread`. |
 | `tui/test/blueprint-check.test.ts` | `parseAnnotation`, geometry, electrical, building and IoT checks, `formatReport`. |
 | `tui/test/blueprint-merge.test.ts` | `diffDocs`, `merge3` (including parts). |
 | `tui/test/blueprint-fit.test.ts` | `simplify`, `fitStroke` classification, forced tools, snapping. |

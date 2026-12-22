@@ -250,7 +250,7 @@ export const blueprintsModule: McpModule = {
       name: "blueprint_edit",
       title: "Edit a blueprint",
       description:
-        "Applies operations and saves the result as a new version. Ops are applied in order and all-or-nothing: an unknown entity or layer id fails the whole edit rather than half-applying it. Read the document with blueprint_get first — ids are not guessable.",
+        "Applies operations and saves the result as a new version. Ops are applied in order and all-or-nothing: an unknown entity or layer id fails the whole edit rather than half-applying it. Draw screw threads and tapped holes with the `thread` op, never as plain circles: those read as smooth holes. Read the document with blueprint_get first — ids are not guessable.",
       scope: "blueprints:write",
       input: z.object({
         blueprintId,

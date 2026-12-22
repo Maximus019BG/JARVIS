@@ -5,6 +5,7 @@ import { placeSymbol, prefixFor, refIn } from "./place.ts"
 import { autowireOps, wiredPairs } from "./autowire.ts"
 import { placeLabelOps } from "./labels.ts"
 import { dirAt, junctionOps, obstaclesFor, portAt, refOf, rerouteOps, routeWire, wireSegments } from "./route.ts"
+import { threadEntities } from "./thread.ts"
 import { findSymbol } from "./symbols/index.ts"
 import {
   BlueprintError,
@@ -58,12 +59,29 @@ const PatchSchema = z.object({
  * nothing downstream ever sees an entity that has not been validated. Same trade the symbol
  * tool already makes for its `placements` array.
  */
-const FlatEntitySchema = PatchSchema.extend({
-  type: z.enum(["line", "polyline", "rect", "circle", "arc", "path", "text", "dimension"]),
+// Field order is part of the contract. Some model servers decode tool calls against the schema
+// and only allow the properties in the order listed, so anything listed before `type` cannot be
+// sent once `type` has been written, and `type` is what a model writes first.
+const { layer, stroke, width, dash, ...geometry } = PatchSchema.shape
+const FlatEntitySchema = z.object({
+  type: z
+    .enum(["line", "polyline", "rect", "circle", "arc", "path", "text", "dimension"])
+    .describe(
+      "Each type needs exactly these fields: line a,b; polyline pts (closed?); rect at (top-left corner),w,h (rx?); circle c,r (a smooth hole; for a threaded or tapped one use op \"thread\" instead); arc c,r,a0,a1 (degrees clockwise); path d; text at,text (size?,angle?); dimension a,b (offset?,label?)",
+    ),
   id: z.string().optional(),
+  ...geometry,
   /** `pathCommand` is a five-variant union of differently shaped tuples — the deepest thing
    *  in the whole schema, and the reason this one field is loose rather than typed here. */
-  d: z.array(z.array(z.union([z.string(), z.number()]))).min(1).optional(),
+  d: z
+    .array(z.array(z.union([z.string(), z.number()])))
+    .min(1)
+    .optional()
+    .describe('Only for type "path", e.g. [["M",0,0],["L",10,0],["Z"]]'),
+  layer,
+  stroke,
+  width,
+  dash,
 })
 
 export const OpSchema = z.discriminatedUnion("op", [
@@ -115,6 +133,24 @@ export const OpSchema = z.discriminatedUnion("op", [
     to: z.string().describe('End port as "REF.PORT" — e.g. "U1.5"'),
     layer: z.string().optional(),
     label: z.string().optional().describe('Net annotation, e.g. "W1 | mm2=2.5, A=16" — read by blueprint_check'),
+  }),
+  /**
+   * A screw thread, as one op for the reasons `place` is one: one undo step, and the same
+   * geometry whether a person or the agent asked for it. See `thread.ts`.
+   */
+  z.object({
+    op: z.literal("thread"),
+    kind: z.enum(["internal", "external"]).describe("internal = threaded (tapped) hole; external = threaded rod or bolt"),
+    size: z.string().max(20).describe('Metric size: "M6", or "M6x0.75" for a fine pitch'),
+    at: point.describe("Centre of the thread seen end-on; with `to`, where the thread starts"),
+    to: point
+      .optional()
+      .describe("Where the thread ends. Give it to draw the side view: a hole is cut open and hatched, a rod is drawn as it looks"),
+    also: z.array(point).max(200).optional().describe("Centres of more identical end-on threads, e.g. the rest of a bolt circle; they share one label"),
+    depth: z.number().positive().optional().describe("Threaded depth, for the label of an end-on view"),
+    through: z.boolean().optional().describe("The hole goes all the way through"),
+    layer: z.string().optional(),
+    label: z.string().max(200).optional().describe('Replaces the generated label, e.g. "M6 threaded hole, 12 mm deep"; "" leaves it out'),
   }),
   /** Snap parts to the schematic grid and push apart any that overlap. */
   z.object({ op: z.literal("arrange"), refs: z.array(z.string()).optional().describe("Omitted means every part") }),
@@ -191,6 +227,14 @@ export type OpResult = {
  *
  * The literal ops only. `applyOps` wraps this with the derived ones — see `settle`.
  */
+/** Lists the ids there are: a layer added as "holes" gets the id `l1`, and callers reach for the name. */
+const noLayer = (doc: BlueprintDoc, id: string) =>
+  new BlueprintError(`no such layer: ${id}. Use an id: ${doc.layers.map((layer) => `${layer.id} (${layer.name})`).join(", ")}`)
+
+/** Every bad field by name. Without the name a model has nothing to change, and sends the same call again. */
+const explain = (error: z.ZodError) =>
+  error.issues.map((issue) => `\`${issue.path.join(".")}\` ${issue.message.replace(/^Invalid input: /, "")}`).join("; ")
+
 function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
   let next: BlueprintDoc = { ...doc, layers: [...doc.layers], entities: [...doc.entities] }
   const counts = new Map<string, number>()
@@ -217,12 +261,12 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
         // below, and the only place it happens for `add`.
         const parsed = EntitySchema.safeParse(op.entity)
         if (!parsed.success) {
-          throw new BlueprintError(`invalid ${op.entity.type}: ${parsed.error.issues[0]?.message ?? "unknown"}`)
+          throw new BlueprintError(`invalid ${op.entity.type}: ${explain(parsed.error)}`)
         }
         const entity = parsed.data
         const layer = entity.layer ?? next.layers[0]!.id
         if (!next.layers.some((existing) => existing.id === layer)) {
-          throw new BlueprintError(`no such layer: ${layer}`)
+          throw noLayer(next, layer)
         }
         // An explicit id is how a caller stamps a symbol and then moves the whole of it in
         // the same batch. `diff` and `merge3` key on id, so a repeat would not collide
@@ -240,7 +284,7 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
           const result = EntitySchema.safeParse(candidate)
           if (!result.success) {
             throw new BlueprintError(
-              `${op.id}: invalid ${entity.type} after patch — ${result.error.issues[0]?.message ?? "unknown"}`,
+              `${op.id}: invalid ${entity.type} after patch — ${explain(result.error)}`,
             )
           }
           return result.data
@@ -302,7 +346,7 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
       }
       case "restyle": {
         if (op.layer && !next.layers.some((layer) => layer.id === op.layer)) {
-          throw new BlueprintError(`no such layer: ${op.layer}`)
+          throw noLayer(next, op.layer)
         }
         const { op: _op, ids: _ids, ...changes } = op
         const defined = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined))
@@ -318,7 +362,7 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
         break
       }
       case "setLayer": {
-        if (!next.layers.some((layer) => layer.id === op.id)) throw new BlueprintError(`no such layer: ${op.id}`)
+        if (!next.layers.some((layer) => layer.id === op.id)) throw noLayer(next, op.id)
         next.layers = next.layers.map((layer) => (layer.id === op.id ? { ...layer, ...op.patch } : layer))
         bump("set layer")
         break
@@ -350,6 +394,20 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
         bump(`place ${op.symbol}`)
         break
       }
+      case "thread": {
+        const { op: _op, layer, ...thread } = op
+        let entities: Entity[]
+        try {
+          // Numbered from `seq`, which only grows, so a deleted thread never lends its ids
+          // to a later one.
+          entities = threadEntities(thread, next, `thread-${++seq}`)
+        } catch (error) {
+          throw new BlueprintError(error instanceof Error ? error.message : String(error))
+        }
+        next = runOps(next, entities.map((entity) => ({ op: "add" as const, entity: { ...entity, ...(layer ? { layer } : {}) } }))).doc
+        bump(`thread ${op.size}`)
+        break
+      }
       case "connect": {
         const from = portAt(next, op.from)
         const to = portAt(next, op.to)
@@ -366,7 +424,7 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
         })
         const layer = op.layer ?? next.layers[0]!.id
         if (!next.layers.some((existing) => existing.id === layer)) {
-          throw new BlueprintError(`no such layer: ${layer}`)
+          throw noLayer(next, layer)
         }
         const wire: Op[] = [
           { op: "add", entity: { type: "polyline", pts: route.path, layer, id: `w${++wires}` } },

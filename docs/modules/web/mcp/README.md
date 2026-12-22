@@ -1,6 +1,6 @@
 # MCP
 
-Code: `web/src/server/mcp/`, `web/src/app/api/mcp/`, `web/src/app/api/device/mcp-token/` · Verified: 2026-10-13 @ c292f2f
+Code: `web/src/server/mcp/`, `web/src/app/api/mcp/`, `web/src/app/api/device/mcp-token/` · Verified: 2026-12-22 @ e96c7ff
 
 ## Purpose
 JARVIS cloud as an MCP server, so an MCP client (Claude Code, Cursor, the JARVIS TUI) can read and

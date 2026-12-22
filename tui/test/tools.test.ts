@@ -545,6 +545,7 @@ describe("DEFAULT_RULES", () => {
     blueprint_edit: "local, versioned blueprint store",
     blueprint_view: "read-only",
     blueprint_symbol: "local, versioned blueprint store",
+    blueprint_thread: "local, versioned blueprint store",
     blueprint_check: "read-only",
     blueprint_sync: "only to the user's own paired cloud",
   }

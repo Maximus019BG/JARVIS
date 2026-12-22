@@ -1,6 +1,6 @@
 # Tools
 
-Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-10-15 @ 9d82895
+Code: `tui/src/tools/`, `tui/src/permission.ts` · Verified: 2026-12-22 @ e96c7ff
 
 ## Purpose
 The built-in tools the agent can call (file I/O, shell, search, web fetch, todo, subagents,
@@ -54,7 +54,7 @@ returns only failures; it re-marks the file read so a formatter does not trip th
 - `auto`: `bash_output` turns on once `startedBackground()` is true.
 - `tool_search` (`tool-search.ts`) lists the deferred catalog in its description; `load` resolves
   names via exact match, `repair.ts` aliases, then word search, and pulls in `GROUPS`
-  siblings (`blueprint_edit`/`blueprint_symbol` → `blueprint`, `blueprint_view`, `blueprint_check`).
+  siblings (`blueprint_edit`/`blueprint_symbol`/`blueprint_thread` → `blueprint`, `blueprint_view`, `blueprint_check`).
 
 **Undo** (`snapshot.ts`): the UI calls `beginGroup` before a turn and `endGroup` after; each
 group stores each file's first pre-write content (`null` = did not exist). `undo`/`redo`

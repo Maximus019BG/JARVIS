@@ -4,6 +4,7 @@ import type { ToolContext } from "../tools/context.ts"
 import { checkDoc, formatReport } from "./check.ts"
 import { applyOps, OpSchema } from "./ops.ts"
 import { blueprintSymbolTool } from "./symbol-tool.ts"
+import { blueprintThreadTool } from "./thread-tool.ts"
 import { diffDocs, summarise } from "./diff.ts"
 import { autoView, renderBraille } from "./render-braille.ts"
 import { toSvg } from "./render-svg.ts"
@@ -297,6 +298,7 @@ export function blueprintTools(ctx: ToolContext, root: string) {
     blueprint_edit: blueprintEditTool(ctx, root),
     blueprint_view: blueprintViewTool(ctx, root),
     blueprint_symbol: blueprintSymbolTool(ctx, root),
+    blueprint_thread: blueprintThreadTool(ctx, root),
     blueprint_check: blueprintCheckTool(ctx, root),
     blueprint_sync: blueprintSyncTool(ctx, root),
   }

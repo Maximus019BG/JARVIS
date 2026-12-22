@@ -20,6 +20,7 @@ export type Tool =
   | "text"
   | "dimension"
   | "symbol"
+  | "thread"
 
 /**
  * `key` is the single-press shortcut; they are unique and lower case on purpose.
@@ -37,6 +38,7 @@ export const TOOLS: { id: Tool; label: string; key: string; hint: string; pointe
   { id: "text", label: "Text", key: "t", hint: "Click, then type" },
   { id: "dimension", label: "Dimension", key: "d", hint: "Drag between the two points" },
   { id: "symbol", label: "Symbol", key: "s", hint: "Pick one from the panel, then click" },
+  { id: "thread", label: "Thread", key: "h", hint: "One spot for the front view, two for the side view" },
 ]
 
 /** The entity a drag from `from` to `to` describes, or null when it describes nothing. */

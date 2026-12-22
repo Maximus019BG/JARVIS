@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { bbox, flatten, rotate, transform, translate } from "../src/blueprint/geom.ts"
-import { applyOps } from "../src/blueprint/ops.ts"
+import { applyOps, OpSchema } from "../src/blueprint/ops.ts"
 import { autoView, renderBraille, renderCells } from "../src/blueprint/render-braille.ts"
 import { toSvg } from "../src/blueprint/render-svg.ts"
 import {
@@ -18,6 +18,19 @@ const doc = (): BlueprintDoc => emptyDoc("plate")
 const withEntities = (...ops: Parameters<typeof applyOps>[1]) => applyOps(doc(), ops).doc
 
 describe("add validates the flat entity payload", () => {
+  test("`type` is the first field a model may write, and the geometry comes after it", () => {
+    // Servers that decode against the schema allow fields only in this order; see `ops.ts`.
+    const add = OpSchema.options.find((option) => option.shape.op.value === "add")!
+    const keys = Object.keys((add.shape as unknown as { entity: { shape: object } }).entity.shape)
+    expect(keys[0]).toBe("type")
+    expect(keys.at(-1)).toBe("dash")
+  })
+
+  test("the error names every missing field, so a model knows what to change", () => {
+    const wrong = { op: "add", entity: { type: "rect", d: [["M", 0, 0]] } } as const
+    expect(() => withEntities(OpSchema.parse(wrong))).toThrow(/`at`.*`w`.*`h`/)
+  })
+
   // `blueprint_edit` takes `entity` as one flat object with every field optional so a model
   // does not have to pick a variant inside a variant. applyOps is the only thing that narrows
   // it back, so these are the tests that the loosened schema did not loosen validation.

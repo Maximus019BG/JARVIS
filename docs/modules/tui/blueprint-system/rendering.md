@@ -1,6 +1,6 @@
 # Blueprint rendering
 
-Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{geom,render-braille,render-svg,draw,diff}.ts` · Verified: 2026-10-13 @ c292f2f
+Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{geom,render-braille,render-svg,draw,diff}.ts` · Verified: 2026-12-22 @ e96c7ff
 
 Every renderer works from the same geometry: `geom.ts` → `flatten` reduces any entity to
 polylines. The braille renderer, the checker, hit-testing and the web canvas all measure against
@@ -77,11 +77,14 @@ The interactive drawing tools, so the terminal editor and the web toolbar agree 
 means and which key picks it.
 
 - `TOOLS`: `select` (v), `freehand` (f), `line` (l), `polyline` (p), `rect` (r), `circle` (c),
-  `arc` (a), `text` (t), `dimension` (d), `symbol` (s). `pointer: true` marks tools that need a real
+  `arc` (a), `text` (t), `dimension` (d), `symbol` (s), `thread` (h). `pointer: true` marks tools that need a real
   pointing device; the terminal shows them disabled.
 - `shapeFrom(tool, from, to, layer)`: the entity a drag describes for `line`, `rect`, `circle` and
   `dimension` (a dimension starts offset by 15% of its length, at least 2, so the checker does not
   flag it). Other tools return `null`.
+
+A thread is several entities, so `thread` has its own mapping, `thread.ts` → `threadFrom`: a click is
+the end view, a drag longer than half the diameter is the side view.
 
 Icons stay in the web toolbar because they come from `lucide`. Note that the web editor currently
 keeps its own copy of `TOOLS` and `shapeFrom`; see [web/blueprints](../../web/blueprints/README.md#gotchas).

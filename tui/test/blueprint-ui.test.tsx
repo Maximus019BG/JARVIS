@@ -302,6 +302,44 @@ describe("blueprint editor", () => {
     renderer.destroy()
   })
 
+  test("h draws a thread: one spot for the front view, two for the side, one undo each", async () => {
+    const root = store()
+    const before = readDoc(root, "circuit").entities.length
+    const { renderer, mockInput, captureCharFrame, flush } = await testRender(
+      <BlueprintEditor root={root} name="circuit" theme={theme} onClose={() => {}} />,
+      { width: 120, height: 40 },
+    )
+    await flush()
+    const press = presser(mockInput, flush)
+    await press("h")
+    expect(captureCharFrame()).toContain("M6 hole")
+    await press("]")
+    await press("o")
+    expect(captureCharFrame()).toContain("M8 hole, through")
+    await press("RETURN")
+    await press("RETURN")
+    expect(captureCharFrame()).toContain("1 unsaved")
+    await press("k")
+    expect(captureCharFrame()).toContain("M8 rod")
+    await press("RETURN")
+    for (let i = 0; i < 4; i++) await press("ARROW_RIGHT")
+    await press("RETURN")
+    await press("w")
+    const labels = readDoc(root, "circuit").entities.flatMap((e) => (e.type === "text" ? [e.text] : []))
+    expect(labels).toContain("M8 threaded hole, all the way through")
+    expect(labels).toContain("M8 thread, 10.16 mm long")
+
+    // One keypress on any line of it takes the whole thread.
+    await press("v")
+    await press("RETURN")
+    await press("x")
+    await press("w")
+    const left = readDoc(root, "circuit").entities
+    expect(left.length).toBeGreaterThanOrEqual(before)
+    expect(new Set(left.flatMap((e) => /^thread-\d+-/.exec(e.id!)?.[0] ?? [])).size).toBe(1)
+    renderer.destroy()
+  })
+
   test("draws a rectangle, undoes it, redoes it, and saves it to git", async () => {
     const root = store()
     const before = readDoc(root, "circuit").entities.length

@@ -1,6 +1,6 @@
 # Blueprints
 
-Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-21 @ 700a833
+Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-22 @ e96c7ff
 
 ## Who and why
 A blueprint is a 2D technical drawing: a wiring schematic, a floor plan or an IoT board layout.
@@ -21,7 +21,7 @@ syncs it with the web, so the same drawing can be edited at the desk, on the Pi 
    Closing with `esc` or `q` also saves, so a stroke on screen is never thrown away silently.
 3. Saving calls `writeDoc`: it writes `<name>.blueprint.json`, then makes one git commit,
    `<name>: edit <name> in the terminal`. A save with no change makes no commit.
-4. The agent route works the same way. The `blueprint_edit` and `blueprint_symbol` tools apply
+4. The agent route works the same way. The `blueprint_edit`, `blueprint_symbol` and `blueprint_thread` tools apply
    the ops first, then ask for permission, then commit. A batch that fails never reaches the
    prompt or the disk. See [agent turn and permissions](agent-turn-and-permissions.md).
 
@@ -36,6 +36,17 @@ syncs it with the web, so the same drawing can be edited at the desk, on the Pi 
    `web/src/app/api/blueprint/[blueprintId]/edit/route.ts`. The server replays the same ops on
    the stored document, serializes it, and appends a version. The reply carries the stored
    document, which becomes the editor's new base.
+
+### Draw a thread
+1. In either editor the user picks Thread (`h`) and sets hole or rod, the size, and whether a hole
+   goes all the way through.
+2. A click draws it from the front. A drag draws it from the side; a hole is then shown cut open,
+   with the material hatched, so it is clear what is empty. In the terminal, `enter` twice on one spot
+   is the click and `enter`, move, `enter` is the drag.
+3. A label in plain words is added, such as "M6 threaded hole, 12 mm deep". The whole thread
+   selects, moves and deletes as one object, and is one undo step.
+4. Asked for a threaded part, the agent calls `blueprint_thread`, which makes the same drawing.
+   Over MCP it is the `thread` op of `blueprint_edit`.
 
 ### Why both sides draw the same thing
 The web has no drawing engine of its own. `@blueprint/*` resolves to `tui/src/blueprint`, so the

@@ -3,6 +3,7 @@
 import { fitStroke, type StrokePoint } from "@blueprint/fit.ts";
 import { applyOps } from "@blueprint/ops.ts";
 import type { Entity, Pt } from "@blueprint/schema.ts";
+import { threadFrom, wholeThreads, type Thread, type ThreadStyle } from "@blueprint/thread.ts";
 import {
   ArrowLeft,
   Grid3x3,
@@ -31,6 +32,7 @@ import { CheckPanel } from "./editor/check-panel";
 import { LayersPanel } from "./editor/layers-panel";
 import { PropertiesPanel } from "./editor/properties-panel";
 import { SymbolPalette, symbolOp, type SymbolPlacement } from "./editor/symbol-palette";
+import { ThreadPanel } from "./editor/thread-panel";
 import { EditorToolbar, TOOLS, type Tool } from "./editor/toolbar";
 import { useEditorDoc } from "./editor/use-editor-doc";
 
@@ -57,6 +59,7 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
   // the user types over it, which is also exactly what "renamed" means for the save button.
   const [nameOverride, setNameOverride] = React.useState<string | null>(null);
   const [placement, setPlacement] = React.useState<SymbolPlacement | null>(null);
+  const [threadStyle, setThreadStyle] = React.useState<ThreadStyle>({ kind: "internal", size: "M6" });
   const [tab, setTab] = React.useState("properties");
   const [cursor, setCursor] = React.useState<Pt | null>(null);
 
@@ -66,6 +69,8 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
   /** Ids being dragged. State, not part of the ref, because the live preview renders from it. */
   const [moving, setMoving] = React.useState<string[] | null>(null);
   const [preview, setPreview] = React.useState<Entity | null>(null);
+  /** The thread being dragged out. Not `preview`: a thread is several entities. */
+  const [threadDraft, setThreadDraft] = React.useState<Thread | null>(null);
   const [marquee, setMarquee] = React.useState<[Pt, Pt] | null>(null);
   const [dragDelta, setDragDelta] = React.useState<Pt | null>(null);
   const [poly, setPoly] = React.useState<Pt[]>([]);
@@ -85,13 +90,14 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
   // pushed on release, so one drag is one undo step.
   const shown = React.useMemo(() => {
     if (!doc) return null;
-    if (!dragDelta || !moving?.length) return doc;
     try {
+      if (threadDraft) return applyOps(doc, [{ op: "thread", ...threadDraft, layer: activeLayer }]).doc;
+      if (!dragDelta || !moving?.length) return doc;
       return applyOps(doc, [{ op: "move", ids: moving, by: dragDelta }]).doc;
     } catch {
       return doc;
     }
-  }, [doc, dragDelta, moving]);
+  }, [doc, dragDelta, moving, threadDraft, activeLayer]);
 
   const layerCounts = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -110,6 +116,7 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
   const clearGesture = React.useCallback(() => {
     gesture.current = null;
     setPreview(null);
+    setThreadDraft(null);
     setMarquee(null);
     setDragDelta(null);
     setMoving(null);
@@ -174,8 +181,11 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
     if (tool === "select") {
       if (pointer.hit) {
         const next = new Set(pointer.shift ? selection : []);
-        if (pointer.shift && selection.has(pointer.hit)) next.delete(pointer.hit);
-        else next.add(pointer.hit);
+        const remove = pointer.shift && selection.has(pointer.hit);
+        for (const id of wholeThreads(doc, [pointer.hit])) {
+          if (remove) next.delete(id);
+          else next.add(id);
+        }
         gesture.current = { from: at, stroke: [] };
         if (!pointer.shift && selection.has(pointer.hit)) {
           // Dragging an existing multi-selection should move all of it, not collapse it.
@@ -233,6 +243,10 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
       setPreview(fitted ? { ...fitted, layer: activeLayer } : null);
       return;
     }
+    if (tool === "thread") {
+      if (doc) setThreadDraft(threadFrom(threadStyle, active.from, at, doc.units));
+      return;
+    }
     setPreview(shapeFrom(tool, active.from, at, activeLayer));
   };
 
@@ -251,7 +265,7 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
     if (tool === "select") {
       const box = marquee;
       if (box) {
-        const found = entitiesWithin(doc, box[0], box[1]);
+        const found = wholeThreads(doc, entitiesWithin(doc, box[0], box[1]));
         if (found.length > 0) {
           setSelection((current) => (pointer.shift ? new Set([...current, ...found]) : new Set(found)));
         }
@@ -272,6 +286,12 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
       const fitted = fitStroke(active.stroke, { tool: "auto", snapGrid: snap ? step : 0 });
       clearGesture();
       if (fitted) push({ op: "add", entity: { ...fitted, layer: activeLayer } });
+      return;
+    }
+
+    if (tool === "thread") {
+      clearGesture();
+      push({ op: "thread", ...threadFrom(threadStyle, active.from, at, doc.units), layer: activeLayer });
       return;
     }
 
@@ -354,6 +374,7 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
         cancelAll();
         setTool(found.id);
         if (found.id === "symbol") setTab("symbols");
+        if (found.id === "thread") setTab("properties");
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -478,7 +499,7 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
       )}
 
       <div className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
-        <EditorToolbar className="shrink-0 overflow-y-auto overscroll-contain" tool={tool} onToolChange={(next) => { cancelAll(); setTool(next); if (next === "symbol") setTab("symbols"); }} />
+        <EditorToolbar className="shrink-0 overflow-y-auto overscroll-contain" tool={tool} onToolChange={(next) => { cancelAll(); setTool(next); if (next === "symbol") setTab("symbols"); if (next === "thread") setTab("properties"); }} />
 
         <div className="bg-card relative min-w-0 flex-1 overflow-hidden rounded-md border">
           <BlueprintCanvas
@@ -601,7 +622,11 @@ export function BlueprintEditor({ blueprintId, userId, workstationId }: Props) {
             </TabsList>
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
               <TabsContent value="properties" className="mt-0">
-                <PropertiesPanel doc={doc} selection={selection} onOps={push} />
+                {tool === "thread" ? (
+                  <ThreadPanel value={threadStyle} units={doc.units} onChange={setThreadStyle} />
+                ) : (
+                  <PropertiesPanel doc={doc} selection={selection} onOps={push} />
+                )}
               </TabsContent>
               <TabsContent value="layers" className="mt-0">
                 <LayersPanel

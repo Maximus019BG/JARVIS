@@ -11,6 +11,7 @@ import { autoView, renderCells, type Cell, type Viewport } from "../../blueprint
 import { BlueprintError, type BlueprintDoc, type Pt } from "../../blueprint/schema.ts"
 import { searchSymbols, GRID } from "../../blueprint/symbols/index.ts"
 import { writeDoc } from "../../blueprint/store.ts"
+import { THREAD_SIZES, threadFrom, wholeThreads, type ThreadStyle } from "../../blueprint/thread.ts"
 import type { Theme } from "../../config/theme.ts"
 import { DEFAULT_GESTURES, type GestureConfig, type GestureEvent } from "../../pi/gestures.ts"
 import { remoteSource, type Camera } from "../../pi/hand-source.ts"
@@ -124,6 +125,7 @@ export function BlueprintEditor({
   const [journal, setJournal] = useState<Op[]>([])
   const [redoable, setRedoable] = useState<Op[]>([])
   const [tool, setTool] = useState<Tool>("select")
+  const [thread, setThread] = useState<ThreadStyle>({ kind: "internal", size: "M6" })
   const [mode, setMode] = useState<Mode>({ kind: "draw" })
   /** Null until the reader moves it: it starts in the middle of whatever is drawn. */
   const [cursor, setCursor] = useState<Pt | null>(null)
@@ -394,11 +396,12 @@ export function BlueprintEditor({
       }
       if (tool === "select") {
         if (mode.kind === "drag") {
-          setSelection(entitiesWithin(doc, mode.from, at))
+          setSelection(wholeThreads(doc, entitiesWithin(doc, mode.from, at)))
           setMode({ kind: "draw" })
         } else {
           const hit = hitTest(doc, at, STEP)
-          if (hit) setSelection(key.shift ? [...new Set([...selection, hit])] : [hit])
+          const found = hit ? wholeThreads(doc, [hit]) : []
+          if (hit) setSelection(key.shift ? [...new Set([...selection, ...found])] : found)
           else setMode({ kind: "drag", from: at })
         }
         return stop()
@@ -415,7 +418,8 @@ export function BlueprintEditor({
       }
       if (mode.kind === "drag") {
         const entity = shapeFrom(tool, mode.from, at, layerId)
-        if (entity) push({ op: "add", entity })
+        if (tool === "thread") push({ op: "thread", ...threadFrom(thread, mode.from, at, doc.units), layer: layerId })
+        else if (entity) push({ op: "add", entity })
         else setStatus("that shape has no size")
         setMode({ kind: "draw" })
       } else {
@@ -441,6 +445,24 @@ export function BlueprintEditor({
         setStatus(hand ? `hand draws: ${shape}` : picked.hint)
       }
       return stop()
+    }
+
+    // Only while the thread tool is out, so these keys mean nothing anywhere else.
+    if (tool === "thread" && !key.ctrl) {
+      const step = key.sequence === "]" ? 1 : key.sequence === "[" ? -1 : 0
+      if (step) {
+        const next = THREAD_SIZES.indexOf(thread.size) + step
+        setThread({ ...thread, size: THREAD_SIZES[Math.max(0, Math.min(THREAD_SIZES.length - 1, next))]! })
+        return stop()
+      }
+      if (key.name === "k") {
+        setThread({ ...thread, kind: thread.kind === "internal" ? "external" : "internal" })
+        return stop()
+      }
+      if (key.name === "o" && thread.kind === "internal") {
+        setThread({ ...thread, through: !thread.through })
+        return stop()
+      }
     }
 
     if (key.name === "u" && !key.ctrl) {
@@ -614,6 +636,18 @@ export function BlueprintEditor({
               </text>
             ))}
             <box style={{ height: 1 }} />
+            {tool === "thread" && (
+              <box style={{ flexDirection: "column", flexShrink: 0, marginBottom: 1 }}>
+                <text fg={theme.accent}>thread</text>
+                <text fg={theme.fg}>
+                  {`  ${thread.size} ${thread.kind === "internal" ? `hole${thread.through ? ", through" : ""}` : "rod"}`}
+                </text>
+                <text fg={theme.muted}>{"  [ ] size · k hole/rod"}</text>
+                {thread.kind === "internal" && <text fg={theme.muted}>{"  o all the way through"}</text>}
+                <text fg={theme.muted}>{"  enter twice: front view"}</text>
+                <text fg={theme.muted}>{"  enter, move, enter: side"}</text>
+              </box>
+            )}
             <text fg={theme.accent}>selection</text>
             <text fg={theme.muted}>
               {selected
