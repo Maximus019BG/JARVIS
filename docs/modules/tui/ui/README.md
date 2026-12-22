@@ -26,6 +26,11 @@ engines live in other modules. Usage (keys, config, commands) is in
   card landing) and `useTicker` (spinner and elapsed seconds) all degrade with the level. The
   oscillators mutate renderables directly, so they never re-render React.
 - Theme tokens come from `tui/src/config/theme.ts`; components read `theme.<token>` and never hardcode colours.
+- Layout rules: `Messages` puts a blank line between groups but none between consecutive
+  thinking/tool rows, so one piece of work reads as one block (proximity). Thinking and tool
+  headers share column 0. The prompt starts with an accent `›` (warning while busy). The approval
+  prompt shows its keys as bold chips, `[y] allow once · [a] always allow … · [n] reject`. The
+  status bar's agent name is bold.
 
 ### Boot and first run
 

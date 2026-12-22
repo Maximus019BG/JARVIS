@@ -1,6 +1,6 @@
 # Config
 
-Code: `tui/src/config/`, `tui/scripts/emit-schema.ts`, `tui/jarvis.jsonc` · Verified: 2026-10-16 @ 3a9c2d9
+Code: `tui/src/config/`, `tui/scripts/emit-schema.ts`, `tui/jarvis.jsonc` · Verified: 2026-12-04 @ 95f63c6
 
 ## Purpose
 Loads and validates `jarvis.jsonc`, defines every config key (one zod schema), resolves the XDG
@@ -65,7 +65,7 @@ option, and classifies it `ok`/`empty`/`absent`. `explainAuth` turns an auth-sha
 | `tui/src/config/provider-status.ts` | `reachability`, `explainAuth`, `describeGap`, `providerHealth`, `envName`, `SECRET_KEY` |
 | `tui/src/config/secrets.ts` | `secretsPath`, `readSecrets`, `writeSecret`, `deleteSecret`, `secretRef`, `secretName`, `secretRefName` |
 | `tui/src/config/keybinds.ts` | `Action`, `DEFAULT_KEYBINDS`, `parseChord`, `loadKeymap`, `matches`, `describe` |
-| `tui/src/config/theme.ts` | `Theme`, built-in `THEMES` (`jarvis`, `light`), `listThemes`, `loadTheme` |
+| `tui/src/config/theme.ts` | `Theme`, built-in `THEMES` (`jarvis`, `light`; every text token ≥ 4.5:1 WCAG AA on `bg` and `panel`), `listThemes`, `loadTheme` |
 | `tui/scripts/emit-schema.ts` | Generates `tui/jarvis.schema.json` |
 | `tui/jarvis.jsonc` | Example/dev config; also the file `install.sh` seeds as the global config |
 

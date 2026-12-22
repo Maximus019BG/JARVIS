@@ -148,6 +148,11 @@ export function Editor({
         flexDirection: "row",
       }}
     >
+      {/* A signifier: the chevron says "type here" before the placeholder is read, and it
+          stays when the placeholder is gone. Accent while idle, warning while a turn runs. */}
+      <text fg={busy ? theme.warning : theme.accent} style={{ flexShrink: 0 }}>
+        {"› "}
+      </text>
       <textarea
         ref={ref}
         // Not `focused && !busy`: locking the prompt for the length of a turn is the single

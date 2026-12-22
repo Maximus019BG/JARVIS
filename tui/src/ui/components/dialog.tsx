@@ -350,8 +350,10 @@ export function PermissionPrompt({
         )}
       </scrollbox>
       <text fg={theme.muted} style={{ flexShrink: 0 }}>
-        <span fg={theme.success}>y</span> allow once <span fg={theme.success}>a</span> always allow{" "}
-        <span fg={theme.hint}>{grant}</span> <span fg={theme.error}>n</span> reject
+        {/* Key chips: bold key in brackets, each action set apart by a dot, so the three
+            answers scan as three buttons rather than one sentence. */}
+        <b fg={theme.success}>[y]</b> allow once · <b fg={theme.success}>[a]</b> always allow{" "}
+        <span fg={theme.hint}>{grant}</span> · <b fg={theme.error}>[n]</b> reject
       </text>
     </box>
   )

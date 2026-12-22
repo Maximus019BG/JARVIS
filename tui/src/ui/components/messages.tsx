@@ -51,6 +51,9 @@ export const reasoningLines = (text: string, expanded: boolean, live = false): s
   return expanded ? lines : live ? lines.slice(-REASONING_LINES) : []
 }
 
+/** Item kinds that are the agent working rather than talking; consecutive ones are grouped. */
+const WORK = new Set<Item["kind"]>(["reasoning", "tool"])
+
 /** Left rail marking who is speaking: grey for the user, accent for the answer. */
 const RAIL = { border: ["left"], flexDirection: "column", paddingLeft: 1, width: "100%" } satisfies BoxProps["style"]
 
@@ -149,10 +152,10 @@ function Reasoning({
         onMouseDown={() => setOpen((shown) => !shown)}
         style={{ flexDirection: "column", width: "100%" }}
       >
-        <text fg={theme.dim}>{`  ${open ? "▾" : "▸"} thinking${total > 0 ? ` · ${total} lines` : ""}`}</text>
+        <text fg={theme.dim}>{`${open ? "▾" : "▸"} thinking${total > 0 ? ` · ${total} lines` : ""}`}</text>
         {lines.map((line, i) => (
           <text key={i} fg={theme.dim}>
-            {`  ${line}`}
+            {`    ${line}`}
           </text>
         ))}
       </box>
@@ -175,52 +178,63 @@ export function Messages({
   thinking: boolean
 }) {
   return (
-    <box style={{ flexDirection: "column", width: "100%", gap: 1 }}>
+    <box style={{ flexDirection: "column", width: "100%" }}>
       {items.map((item, index) => {
         const last = index === items.length - 1
-        switch (item.kind) {
-          case "user":
-            return (
-              <Entry key={index} motion={motion}>
-                <box style={{ ...RAIL, borderColor: theme.border, backgroundColor: theme.panel, paddingRight: 1 }}>
-                  {item.text.split("\n").map((line, i) => (
-                    <text key={i} fg={theme.user}>
-                      {line}
-                    </text>
-                  ))}
-                </box>
-              </Entry>
-            )
-          case "assistant":
-            return (
-              <Entry key={index} motion={motion}>
-                <box style={{ ...RAIL, borderColor: theme.accent }}>
-                  {item.agent && <text fg={theme.muted}>{item.agent}</text>}
-                  <Markdown text={item.text} theme={theme} streaming={streaming && last} />
-                </box>
-              </Entry>
-            )
-          case "reasoning":
-            return (
-              <Reasoning
-                key={`${index}:${thinking}`}
-                item={item}
-                theme={theme}
-                motion={motion}
-                open={thinking}
-                live={streaming && last}
-              />
-            )
-          case "tool":
-            return <ToolCard key={item.id} item={item} theme={theme} motion={motion} />
-          default:
-            return (
-              <text key={index} fg={item.level === "error" ? theme.error : theme.muted}>
-                {item.text}
-              </text>
-            )
-        }
+        // Gestalt proximity: the steps of one piece of work (thinking, tool calls) sit on
+        // consecutive lines and read as one group; a blank line only separates the groups.
+        const grouped = index > 0 && WORK.has(item.kind) && WORK.has(items[index - 1]!.kind)
+        const key = item.kind === "tool" ? item.id : item.kind === "reasoning" ? `${index}:${thinking}` : index
+        return (
+          <box key={key} style={{ flexDirection: "column", width: "100%", marginTop: index === 0 || grouped ? 0 : 1 }}>
+            {entry(item, last)}
+          </box>
+        )
       })}
     </box>
   )
+
+  function entry(item: Item, last: boolean) {
+    switch (item.kind) {
+      case "user":
+        return (
+          <Entry motion={motion}>
+            <box style={{ ...RAIL, borderColor: theme.border, backgroundColor: theme.panel, paddingRight: 1 }}>
+              {item.text.split("\n").map((line, i) => (
+                <text key={i} fg={theme.user}>
+                  {line}
+                </text>
+              ))}
+            </box>
+          </Entry>
+        )
+      case "assistant":
+        return (
+          <Entry motion={motion}>
+            <box style={{ ...RAIL, borderColor: theme.accent }}>
+              {item.agent && <text fg={theme.muted}>{item.agent}</text>}
+              <Markdown text={item.text} theme={theme} streaming={streaming && last} />
+            </box>
+          </Entry>
+        )
+      case "reasoning":
+        return (
+          <Reasoning
+            item={item}
+            theme={theme}
+            motion={motion}
+            open={thinking}
+            live={streaming && last}
+          />
+        )
+      case "tool":
+        return <ToolCard item={item} theme={theme} motion={motion} />
+      default:
+        return (
+          <text fg={item.level === "error" ? theme.error : theme.muted}>
+            {item.text}
+          </text>
+        )
+    }
+  }
 }
