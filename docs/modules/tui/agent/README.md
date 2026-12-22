@@ -1,6 +1,6 @@
 # Agent
 
-Code: `tui/src/agent/` · Verified: 2026-12-18 @ 29fdffd
+Code: `tui/src/agent/` · Verified: 2026-12-22 @ c5cb855
 
 ## Purpose
 The agent loop and everything around a turn: resolving agents and models, building the system

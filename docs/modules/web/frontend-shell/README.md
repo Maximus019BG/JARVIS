@@ -1,6 +1,6 @@
 # Frontend shell
 
-Code: `web/src/app/{layout,global-error,opengraph-image,robots,sitemap}.tsx?`, `web/src/app/(home)/`, `web/src/app/api/{health,ready}/`, `web/src/app/(protected)/{layout,app/layout,app/page}.tsx`, `web/src/app/install.sh/`, `web/src/components/{landing,dashboard,common,providers,animate-ui,ui}/`, `web/src/components/*.tsx`, `web/src/config/`, `web/src/hooks/`, `web/src/lib/{utils,format,copy,image,ip-location,sheet-store,type-to-confirm-store}.ts`, `web/src/lib/api/error.ts`, `web/src/proxy.ts`, `web/src/env.js`, `web/src/styles/`, `web/scripts/embed-install-sh.mjs` · Verified: 2026-12-22 @ 5d152d7
+Code: `web/src/app/{layout,global-error,opengraph-image,robots,sitemap}.tsx?`, `web/src/app/(home)/`, `web/src/app/api/{health,ready}/`, `web/src/app/(protected)/{layout,app/layout,app/page}.tsx`, `web/src/app/install.sh/`, `web/src/components/{landing,dashboard,common,providers,animate-ui,ui}/`, `web/src/components/*.tsx`, `web/src/config/`, `web/src/hooks/`, `web/src/lib/{utils,format,copy,image,ip-location,sheet-store,type-to-confirm-store}.ts`, `web/src/lib/api/error.ts`, `web/src/proxy.ts`, `web/src/env.js`, `web/src/styles/`, `web/scripts/embed-install-sh.mjs` · Verified: 2026-12-22 @ c5cb855
 
 ## Purpose
 Everything around the feature pages: the root document and providers, the public landing page,

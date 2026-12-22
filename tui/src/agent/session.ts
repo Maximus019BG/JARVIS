@@ -61,9 +61,13 @@ export function textOf(content: ModelMessage["content"]): { text: string; calls:
   return { text: parts.join("").trim(), calls }
 }
 
+let lastCreated = 0
+
 export function createSession(cwd: string): Session {
   ensureDir()
-  const header: SessionHeader = { id: newID(), cwd, created: Date.now(), title: "untitled" }
+  // Never the same millisecond twice, so `listSessions` can order sessions made back to back.
+  lastCreated = Math.max(Date.now(), lastCreated + 1)
+  const header: SessionHeader = { id: newID(), cwd, created: lastCreated, title: "untitled" }
   writeFileSync(path(header.id), `${JSON.stringify({ type: "header", header } satisfies Line)}\n`)
   return { ...header, messages: [] }
 }
@@ -190,7 +194,7 @@ export function listSessions(cwd?: string): SessionHeader[] {
       // a truncated or hand-edited session file should not break the picker
     }
   }
-  return found.sort((a, b) => b.mtime - a.mtime).map((entry) => entry.header)
+  return found.sort((a, b) => b.mtime - a.mtime || b.header.created - a.header.created).map((entry) => entry.header)
 }
 
 /**
