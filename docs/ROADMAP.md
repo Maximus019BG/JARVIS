@@ -22,4 +22,3 @@ dated. Decisions go to [`decisions.md`](decisions.md), bugs to GitHub Issues.
 | Gap | Since |
 |---|---|
 | `master` has no GitHub ruleset yet, so required checks aren't enforced ([runbook](runbooks/github-ruleset.md)) | 2026-10-14 |
-| Extra lockfiles: `tui/pnpm-lock.yaml`, `web/pnpm-lock.yaml` next to the root one | 2026-10-13 |
