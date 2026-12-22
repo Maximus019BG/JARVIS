@@ -22,3 +22,4 @@ dated. Decisions go to [`decisions.md`](decisions.md), bugs to GitHub Issues.
 | Gap | Since |
 |---|---|
 | `master` has no GitHub ruleset yet, so required checks aren't enforced ([runbook](runbooks/github-ruleset.md)) | 2026-10-14 |
+| `better-auth` stays on 1.6: its open advisories (GHSA-965c-763c-88jm, GHSA-r4xp-prcw-77qf, GHSA-q84f-53jg-9ppm) need the Magic Link, OAuth Proxy or device authorization plugin, and we use none. Don't enable those before moving to 1.7, which needs an `account.issuer` column and a backfill of existing accounts first | 2026-12-22 |
