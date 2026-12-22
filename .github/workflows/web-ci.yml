@@ -74,7 +74,16 @@ jobs:
       - name: Unit tests
         run: pnpm --filter web test
 
+      # Placeholders, the same as the build stage in web/Dockerfile: some modules build clients at
+      # import time, and `next build` imports every route.
       - name: Build
+        env:
+          SKIP_ENV_VALIDATION: '1'
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_BASE_URL: https://www.jarvisweb.cloud
+          RESEND_API_KEY: re_build_placeholder
+          DATABASE_URL: postgres://build:build@localhost:5432/build
+          BETTER_AUTH_SECRET: build-placeholder-build-placeholder-00
         run: pnpm run build
 
       - name: Write step summary

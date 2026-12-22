@@ -17,6 +17,9 @@ const git = (...args: string[]) => {
   return out.stdout.toString()
 }
 
+/** Gitignored files (local config, build output) are missing from a fresh checkout, so CI never has them. */
+export const ignored = (path: string) => Bun.spawnSync(["git", "check-ignore", "-q", path], { cwd: ROOT }).exitCode === 0
+
 /** `a/{b,c}/d` → `a/b/d`, `a/c/d`. Handles several groups, not nested ones. */
 export function expandBraces(pattern: string): string[] {
   const match = /\{([^{}]*)\}/.exec(pattern)
@@ -126,7 +129,7 @@ const checks: Record<string, (args: string[]) => string[]> = {
     const docs = ["AGENTS.md", "REVIEW.md", ...git("ls-files", "docs/modules", "docs/use-cases").split("\n").filter((f) => f.endsWith(".md"))]
     return docs.flatMap((doc) =>
       [...new Set(pathTokens(read(doc)))]
-        .filter((path) => !existsSync(join(ROOT, path)))
+        .filter((path) => !existsSync(join(ROOT, path)) && !ignored(path))
         .map((path) => `${doc}: \`${path}\` does not exist`),
     )
   },

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node ./scripts/embed-install-sh.mjs && next build",
-    "check": "eslint . && tsc --noEmit",
+    "check": "node ./scripts/embed-install-sh.mjs && eslint . && tsc --noEmit",
     "test": "jest --passWithNoTests",
     "db:baseline": "node ./scripts/db-baseline-drizzle.mjs",
     "db:doctor": "node ./scripts/db-doctor-drizzle.mjs",
@@ -16,11 +16,11 @@
     "dev": "node ./scripts/embed-install-sh.mjs && next dev --turbo",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
-    "lint": "eslint .",
+    "lint": "node ./scripts/embed-install-sh.mjs && eslint .",
     "lint:fix": "eslint . --fix",
     "preview": "next build && next start",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ./scripts/embed-install-sh.mjs && tsc --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.7.1",

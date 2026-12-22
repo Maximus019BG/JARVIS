@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { docFor, envDrift, expandBraces, parseModuleIndex, pathTokens, SKIP_MARKER, untouchedDocs } from "./check-rules.ts"
+import { docFor, envDrift, expandBraces, ignored, parseModuleIndex, pathTokens, SKIP_MARKER, untouchedDocs } from "./check-rules.ts"
 
 const rows = parseModuleIndex(readFileSync(join(import.meta.dir, "../docs/modules/README.md"), "utf8"))
 
@@ -48,4 +48,9 @@ test("SKIP_MARKER catches focused and skipped tests only", () => {
   expect(SKIP_MARKER.test('describe.skip("x", () => {})')).toBe(true)
   expect(SKIP_MARKER.test('it.todo("x")')).toBe(true)
   expect(SKIP_MARKER.test('test("only works", () => {})')).toBe(false)
+})
+
+test("a gitignored path may be missing, any other may not", () => {
+  expect(ignored("web/node_modules/x.js")).toBe(true)
+  expect(ignored("web/src/no-such-file.ts")).toBe(false)
 })
