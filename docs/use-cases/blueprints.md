@@ -1,6 +1,6 @@
 # Blueprints
 
-Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-22 @ e96c7ff
+Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-23 @ e5f5fc6
 
 ## Who and why
 A blueprint is a 2D technical drawing: a wiring schematic, a floor plan or an IoT board layout.
@@ -74,6 +74,14 @@ give the same result twice, or the stored drawing would differ from the one the 
 6. **Pull** fetches the whole server history for the blueprint's id. If the server already has
    the local head, the device takes the server document (`pull server v<N>`). If not, the
    device has unpushed work, so it merges against the oldest local commit (`merge server v<N>`).
+
+### Check the wiring
+Run the **iot** check: the Check panel in the web editor, the `blueprint_check` agent tool, or the
+MCP tool of the same name. All three run `tui/src/blueprint/check.ts` → `checkDoc`, so they agree.
+It follows the wires and reports shorts, two voltages on one wire, a 3.3 V part on 5 V, SDA joined
+to SCL, TX joined to TX, and a powered module with no ground. Clicking a finding in the web panel
+selects the wire. What it cannot read is listed as not checked: a part with no `v=` in its label,
+and symbols with no pin names. It is a drawing aid, not proof that a circuit is safe.
 
 ### History
 - Device side: every save is a git commit. The agent's `blueprint` tool lists the last 20

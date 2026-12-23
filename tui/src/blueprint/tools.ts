@@ -275,7 +275,8 @@ export const blueprintCheckTool = (_ctx: ToolContext, root: string) =>
       "Review a blueprint against domain rules and report what is wrong: geometry problems in any drawing,",
       "and — where entities carry `REF | key=value` annotations on conventionally named layers —",
       "cable sizing and voltage drop against IEC 60364, door widths and stair geometry against EN,",
-      "and power budgets, bus voltages and pin clashes for IoT wiring.",
+      "and power budgets, bus voltages and pin clashes for IoT wiring, where it also follows the wires and reports",
+      "shorts, mixed voltages, swapped SDA/SCL, TX to TX and missing grounds.",
       "Anything it cannot read is listed as NOT CHECKED rather than passed. Run it before calling a drawing finished.",
     ].join(" "),
     inputSchema: z.object({

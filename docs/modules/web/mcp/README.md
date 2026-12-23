@@ -1,6 +1,6 @@
 # MCP
 
-Code: `web/src/server/mcp/`, `web/src/app/api/mcp/`, `web/src/app/api/device/mcp-token/` · Verified: 2026-12-22 @ e96c7ff
+Code: `web/src/server/mcp/`, `web/src/app/api/mcp/`, `web/src/app/api/device/mcp-token/` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Purpose
 JARVIS cloud as an MCP server, so an MCP client (Claude Code, Cursor, the JARVIS TUI) can read and
@@ -107,7 +107,7 @@ token UI's `ScopeMatrix` follow.
 | `blueprint_view` | `blueprints:read` | Braille text (default) or SVG render |
 | `blueprint_versions` | `blueprints:read` | History, newest first |
 | `blueprint_diff` | `blueprints:read` | Entity-level diff between two refs |
-| `blueprint_check` | `blueprints:read` | Engineering rule checks by domain |
+| `blueprint_check` | `blueprints:read` | Engineering rule checks by domain; `iot` also follows the wires |
 | `blueprint_symbol` | `blueprints:read` | Search the symbol library (no blueprint access check) |
 | `blueprint_edit` | `blueprints:write` | `applyOps`, all-or-nothing, appended as a new version |
 | `blueprint_restore` | `blueprints:write` | Append a copy of an old version |

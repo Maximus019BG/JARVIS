@@ -1,6 +1,7 @@
 import { evaluate, RHO } from "../engineering/formulas.ts"
 import { bbox, flatten, textBox } from "./geom.ts"
-import type { BlueprintDoc, Entity, Pt } from "./schema.ts"
+import { netlist, pinTokens, voltsOf, type NetNode, type NetPort } from "./netlist.ts"
+import type { BlueprintDoc, Entity, Part, Pt } from "./schema.ts"
 
 /**
  * Reviews a drawing against domain rules. The document schema carries no semantics — a
@@ -629,7 +630,176 @@ function iotChecks(doc: BlueprintDoc): { findings: Finding[]; unchecked: { id: s
     unchecked.push({ id: "—", why: `${draw} mA of load found but no supply declared (add a supplyMA= annotation on the source)` })
   }
 
-  return { findings, unchecked, checked: items.length }
+  const wiring = wiringChecks(doc)
+  return { findings: [...wiring.findings, ...findings], unchecked: [...unchecked, ...wiring.unchecked], checked: items.length }
+}
+
+/** A rail marker with no pin name to read, or only a `+`: its label is what says the voltage. */
+const RAIL = /(^|\/)supply-(plus|rail)$/
+const GROUND = /(^|\/)ground$/
+/** Supply pins that name no voltage. Exact names only: `VIN+` on a current sensor is not one. */
+const SUPPLY = new Set(["vcc", "vdd", "vin", "vout", "vmot", "vm"])
+/** The ones that carry the part's own `v=`. A board's `VIN` or a driver's `VMOT` takes another voltage by design. */
+const LOGIC_SUPPLY = new Set(["vcc", "vdd"])
+
+/**
+ * Inputs whose printed voltage is only the usual one, with the range each really takes. A 9 V
+ * battery on an L298N's `12V` screw terminal is correct, so these never count as a source of
+ * the voltage they are named after.
+ */
+const RANGED = new Map<string, readonly [number, number]>([
+  ["12v", [5, 35]], // L298N motor supply
+  ["vsys 5v", [1.8, 5.5]], // Raspberry Pi Pico
+  ["vcc 4v", [3.4, 4.4]], // SIM800L
+])
+const rangeOf = (port: NetPort) => RANGED.get(port.pin.toLowerCase())
+
+const named = (port: NetPort, names: ReadonlySet<string>) => pinTokens(port.pin).some((token) => names.has(token))
+const isGround = (port: NetPort) => GROUND.test(port.part.symbol) || named(port, new Set(["gnd", "vss"]))
+const isTx = (port: NetPort) => pinTokens(port.pin).some((token) => /^txd?\d*$/.test(token))
+const label = (port: NetPort) => (port.pin ? `${port.part.ref} ${port.pin}` : port.part.ref)
+
+/**
+ * What the wires join, read from pin names.
+ *
+ * Only exact, known names count and every other pin is unknown: a check that cries wolf over a
+ * relay contact on 12 V, or two LEDs in series, is one people stop reading. That is why this
+ * does not use `roleOf`, which calls a `COM` contact the negative end of something.
+ */
+function wiringChecks(doc: BlueprintDoc): { findings: Finding[]; unchecked: { id: string; why: string }[] } {
+  const findings: Finding[] = []
+  const unchecked: { id: string; why: string }[] = []
+
+  /** `v=` for a part, from its own label or from a note that names it. */
+  const declared = new Map<string, number>()
+  for (const entity of doc.entities) {
+    const annotation = entity.type === "text" ? parseAnnotation(entity.text) : undefined
+    // `v=3.3V` means the same as `v=3.3`. Nothing looser: `3.3V/5V` is not one voltage.
+    const volts = annotation && /^(\d+(?:\.\d+)?)\s*v?$/i.exec(str(annotation, "v") ?? "")?.[1]
+    if (volts) declared.set(annotation!.ref.toLowerCase(), Number(volts))
+  }
+  // `v=` first: a second 5 V rail has to be called something else, and "5V2" reads as 5.2 V.
+  const railVolts = (part: Part) => declared.get(part.ref.toLowerCase()) ?? voltsOf(part.ref.replace(/^\+/, ""))
+  const voltsAt = (port: NetPort) => rangeOf(port) ? undefined : voltsOf(port.pin) ?? (RAIL.test(port.part.symbol) ? railVolts(port.part) : undefined)
+  const isSupply = (port: NetPort) => RAIL.test(port.part.symbol) || voltsOf(port.pin) !== undefined || named(port, SUPPLY)
+
+  /**
+   * The wire to point at: the one whose drawing first joined these two ports. In a node of
+   * twenty wires that is the one that made the mistake, not merely one that carries it.
+   */
+  const joinedBy = (a: NetPort, b: NetPort): string | undefined => {
+    const nets = doc.nets ?? []
+    return nets.find((_, i) =>
+      netlist({ parts: doc.parts, nets: nets.slice(0, i + 1) }).some(
+        (node) => node.ports.some((port) => port.address === a.address) && node.ports.some((port) => port.address === b.address),
+      ),
+    )?.wire
+  }
+
+  const nodes = netlist(doc)
+  const nodeOf = new Map<string, NetNode>(nodes.flatMap((node) => node.ports.map((port) => [port.address, node] as const)))
+
+  for (const { ports } of nodes) {
+    const supply = ports.find(isSupply)
+    const ground = ports.find(isGround)
+    if (supply && ground) {
+      findings.push({
+        severity: "error",
+        id: joinedBy(supply, ground),
+        message: `short circuit: ${label(supply)} is wired to ${label(ground)}`,
+      })
+    }
+
+    const live = ports.find((port) => voltsAt(port) !== undefined)
+    const other =
+      live &&
+      ports.find((port) => {
+        const range = rangeOf(port)
+        if (range) return voltsAt(live)! < range[0] || voltsAt(live)! > range[1]
+        return voltsAt(port) !== undefined && voltsAt(port) !== voltsAt(live)
+      })
+    if (live && other) {
+      findings.push({
+        severity: "error",
+        id: joinedBy(live, other),
+        message: `two voltages on one wire: ${label(live)} (${voltsAt(live)} V) is joined to ${label(other)} (${rangeOf(other)?.join(" to ") ?? voltsAt(other)} V)`,
+      })
+    }
+
+    // Only against SCL. On its own, "SDA" may be something else: an RC522 prints it on its chip select.
+    const sda = ports.find((port) => named(port, new Set(["sda"])))
+    const scl = ports.find((port) => named(port, new Set(["scl"])))
+    if (sda && scl) {
+      findings.push({ severity: "error", id: joinedBy(sda, scl), message: `I2C lines swapped or shorted: ${label(sda)} is wired to ${label(scl)}` })
+    }
+
+    if (ports.length > 1 && ports.every(isTx)) {
+      findings.push({
+        severity: "warning",
+        id: joinedBy(ports[0]!, ports[1]!),
+        message: `${ports.map(label).join(" and ")} are both outputs: TX goes to the other end's RX`,
+      })
+    }
+  }
+
+  const unnamed: Part[] = []
+  for (const part of doc.parts ?? []) {
+    const ports = part.ports.flatMap((_, i) => {
+      const node = nodeOf.get(`${part.ref}.${i + 1}`)
+      const port = node?.ports.find((candidate) => candidate.address === `${part.ref}.${i + 1}`)
+      return node && port ? [{ port, node }] : []
+    })
+    if (ports.length === 0) continue
+    if (!part.pins?.some(Boolean)) {
+      if (!RAIL.test(part.symbol) && !GROUND.test(part.symbol)) unnamed.push(part)
+      continue
+    }
+
+    const pins = part.pins.map((pin) => ({ address: "", part, pin }))
+    const powered = ports.find(({ port }) => isSupply(port))
+    if (powered && pins.some(isGround) && !ports.some(({ port }) => isGround(port))) {
+      // A board with several supply pins may be fed over USB and only be lending one of them.
+      const board = pins.filter(isSupply).length > 1
+      findings.push({
+        severity: board ? "warning" : "error",
+        // The wire on this part's own pin: the rail it hangs from has other parts' wires too.
+        id: doc.nets?.find((net) => [net.from, net.to].some((end) => end.toLowerCase() === powered.port.address.toLowerCase()))?.wire,
+        message: `${part.ref} has ${powered.port.pin} wired but no GND, so ${board ? "it shares no ground with the rest" : "it has no return path"}`,
+      })
+    }
+
+    for (const { port, node } of ports) {
+      if (!named(port, LOGIC_SUPPLY) || voltsOf(port.pin) !== undefined) continue
+      const wanted = declared.get(part.ref.toLowerCase())
+      const source = node.ports
+        .filter((candidate) => voltsAt(candidate) !== undefined)
+        .sort((a, b) => voltsAt(b)! - voltsAt(a)!)[0]
+      if (wanted === undefined || !source) {
+        const why = wanted === undefined ? `${part.ref} has no plain v= number in its label` : `nothing wired to ${label(port)} names a voltage`
+        unchecked.push({ id: entityOf(doc, part), why: `${why}, so its supply voltage was not checked` })
+      } else if (voltsAt(source)! > wanted) {
+        findings.push({
+          severity: "error",
+          id: joinedBy(port, source),
+          message: `${part.ref} is a ${wanted} V part on ${voltsAt(source)} V from ${label(source)}`,
+        })
+      }
+    }
+  }
+  if (unnamed.length > 0) {
+    const refs = unnamed.map((part) => part.ref).join(", ")
+    unchecked.push({
+      id: entityOf(doc, unnamed[0]!),
+      why: `${refs}: the symbol${unnamed.length === 1 ? " has" : "s have"} no pin names, so what is wired to ${unnamed.length === 1 ? "it" : "them"} was not checked`,
+    })
+  }
+  return { findings, unchecked }
+}
+
+/** Something to select for a part: its label if it has one, else any piece of it. */
+const entityOf = (doc: BlueprintDoc, part: Part): string => {
+  const mine = doc.entities.filter((entity) => entity.id?.startsWith(`${part.prefix}-`)).map((entity) => entity.id!)
+  return mine.find((id) => id === `${part.prefix}-label`) ?? mine[0] ?? part.ref
 }
 
 // ─── entry point ─────────────────────────────────────────────────────────────────────

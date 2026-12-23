@@ -1,6 +1,6 @@
 # Blueprints (web)
 
-Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts`, `web/src/lib/model3d.ts` · Verified: 2026-12-22 @ e96c7ff
+Code: `web/src/app/api/blueprint/`, `web/src/app/api/workstation/blueprint/`, `web/src/server/blueprint-*.ts`, `web/src/components/blueprints/`, `web/src/app/(protected)/app/blueprints/`, `web/src/lib/api/blueprint*.ts`, `web/src/lib/blueprint-name.ts`, `web/src/lib/workstation-blueprints.ts`, `web/src/lib/model3d.ts` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Purpose
 The web side of blueprints: the API devices push to and pull from, the browser pages for listing,
@@ -128,7 +128,7 @@ grant nothing; access is decided by the API.
 | `web/src/components/blueprints/editor/thread-panel.tsx` | `ThreadPanel`: hole or rod, size, through, depth for the thread tool. Shown in the Object tab while that tool is out. |
 | `web/src/components/blueprints/editor/properties-panel.tsx` | Edits the selection with `update` and `restyle` ops, the sheet with `setView`. Values commit on blur or Enter (one undo step). |
 | `web/src/components/blueprints/editor/layers-panel.tsx` | Active layer, visibility, `addLayer` and `setLayer` ops. |
-| `web/src/components/blueprints/editor/check-panel.tsx` | Runs `checkDoc` in the browser on the unsaved document; click a finding to select it. |
+| `web/src/components/blueprints/editor/check-panel.tsx` | Runs `checkDoc` in the browser on the unsaved document; click a finding to select its entity (for a wiring mistake, the wire). |
 | `web/src/components/blueprints/blueprint-viewer.tsx` | `BlueprintViewer`: read-only canvas with layer toggles and a general check summary. |
 | `web/src/components/blueprints/blueprint-history.tsx` | `BlueprintHistory`: version list, single-version view, two-version diff overlay, restore. `busy` is derived (current request vs last settled). |
 | `web/src/components/blueprints/blueprint-create-dialog.tsx` | `BlueprintCreateDialog`: name (slugified), sheet preset (A4, A3, custom) and units with conversion. |

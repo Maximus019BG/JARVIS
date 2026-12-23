@@ -92,6 +92,15 @@ LS1 | mA=1, v=5, bus=i2c, shift=yes                    on layer "devices"
 20 % headroom, two devices claiming the same address, two devices on the same pin, and a
 bus mixing 3.3 V and 5 V with no shifter declared.
 
+It also follows the wires you connected and reports: a supply pin joined to GND, two named
+voltages on one wire, a part labelled `v=3.3` on 5 V, SDA joined to SCL, TX joined only to TX, and
+a module with power but no ground. This works from pin names, so:
+
+- **Put `v=` on every powered part**, `"U2 | v=3.3"`. Without it that part's voltage is not checked.
+- Label a supply marker with its voltage: `"5V"`, or `"PSU | v=5"`.
+- Read the auto-wired pairs in the reply. A loose `VCC` goes to the nearest rail, whatever its voltage.
+- Fix the wire a finding names, then run the check again.
+
 **Anything the checker cannot read is reported as NOT CHECKED, never as a pass.** A device
 with no `mA=` is left out of the power budget and the report says so.
 

@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ 6d37c96
+Code: `tui/src/blueprint/` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit
@@ -52,6 +52,7 @@ app compile it through the `@blueprint/*` alias (see [web/blueprints](../../web/
 | `tui/src/blueprint/place.ts` | Turns one symbol placement into `add` ops plus a `Part` record: grid snap, id prefix, transformed ports and pin directions. |
 | `tui/src/blueprint/arrange.ts` | `arrangeParts`: snap parts to the 2.54 mm grid and push overlapping ones apart. Returns moves, not a document. |
 | `tui/src/blueprint/autowire.ts` | `autowireOps`: three fixed rules that draw the connections a drawing already implies. `voltsOf` stops two rail voltages being joined. |
+| `tui/src/blueprint/netlist.ts` | `netlist`: the nets joined into nodes (ports, pin names, wire ids). Also `voltsOf` and `pinTokens`, which read a pin name. The IoT wiring rules in `check.ts` run on it. |
 | `tui/src/blueprint/route.ts` | Orthogonal wire routing (`routeWire`), port lookup (`portAt`, `dirAt`), the reroute pass for stale nets and the junction-dot pass. |
 | `tui/src/blueprint/labels.ts` | `placeLabelOps`: moves part labels off parts, wires and each other. |
 | `tui/src/blueprint/merge.ts` | `merge3`: three-way merge keyed by entity id. Keeps both versions on a conflict. |
@@ -155,6 +156,7 @@ used by `check.ts`), the `git` binary.
 | `tui/test/blueprint-wiring.test.ts` | Routing, auto-wiring, polarity, stale nets, labels, merge of nets. |
 | `tui/test/blueprint-symbols.test.ts` | Every library symbol is valid; `findSymbol`, `searchSymbols`, `blueprint_symbol`. |
 | `tui/test/blueprint-thread.test.ts` | Thread sizes, both views, hatching, labels, ids, `threadFrom`, `wholeThreads`, `blueprint_thread`. |
+| `tui/test/blueprint-netlist.test.ts` | `netlist` and the IoT wiring rules: shorts, voltages, I2C, UART, grounds, and circuits that must stay quiet. |
 | `tui/test/blueprint-check.test.ts` | `parseAnnotation`, geometry, electrical, building and IoT checks, `formatReport`. |
 | `tui/test/blueprint-merge.test.ts` | `diffDocs`, `merge3` (including parts). |
 | `tui/test/blueprint-fit.test.ts` | `simplify`, `fitStroke` classification, forced tools, snapping. |

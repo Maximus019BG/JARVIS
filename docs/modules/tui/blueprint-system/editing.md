@@ -1,6 +1,6 @@
 # Blueprint editing
 
-Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,pick,tools,symbol-tool,thread,thread-tool}.ts` · Verified: 2026-12-22 @ e96c7ff
+Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,netlist,pick,tools,symbol-tool,thread,thread-tool}.ts` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Ops
 
@@ -203,7 +203,29 @@ keys lower-cased, only plain decimals become numbers, so `0x76` stays a string).
 | always | any | Off-sheet, zero-length line or polyline, zero-size rect, zero-offset dimension, duplicate entities, empty layers, no dimensions at all. Connectivity: net with no wire, net naming a missing port, wire detached from its port, two wires along each other, unconnected ports (info), labels overlapping labels or other parts. |
 | `electrical` | `cable`, `circuit`, `wiring`; `earth`, `supply` | Ampacity (IEC 60364-5-52 Table B.52.4, method C, PVC Cu), Ib ≤ In ≤ Iz, voltage drop (3% lighting, 5% other), RCD on sockets and wet areas, duplicate circuit refs, mixed earthing systems. Keys: `mm2`, `A`, `m`, `ph`, `V`, `mcb`, `rcd`, `use`, `system`. |
 | `building` | `door`, `window`, `stair`, `ramp`, `room`, `corridor` | Door width (800 mm) and head height, stair rule and pitch and headroom, ramp gradient and rise, corridor width, room imposed load (info). Keys: `w`, `h`, `rise`, `going`, `headroom`, `gradient`, `area`, `cat`. |
-| `iot` | `device`, `supply`, `bus`, `power` | Power budget against `supplyMA`, mixed bus voltages without `shift=yes`, duplicate bus addresses, pins used twice. Keys: `mA`, `supplyMA`, `V`, `bus`, `addr`, `pin`, `shift`. |
+| `iot` | `device`, `supply`, `bus`, `power` | Power budget against `supplyMA`, mixed bus voltages without `shift=yes`, duplicate bus addresses, pins used twice; plus the wiring rules below, on any layer. Keys: `mA`, `supplyMA`, `V`, `bus`, `addr`, `pin`, `shift`. |
+
+**IoT wiring rules** (`wiringChecks`) follow the nets through `netlist.ts` → `netlist` and read pin
+names. They run only for `iot`: other schematics name their pins differently, and would give false alarms.
+
+| Rule | Severity |
+|---|---|
+| A supply pin (one that names volts, `VCC`, `VDD`, `VIN`, `VOUT`, `VMOT`, `VM`, or a supply marker) on the same node as `GND`/`VSS` or a ground marker | error |
+| Two different named voltages on one node | error |
+| A part labelled `v=` whose `VCC`/`VDD` is on a higher named voltage | error |
+| `SDA` on the same node as `SCL` | error |
+| A node with only `TX` pins | warning |
+| A part with a supply pin wired and no ground pin wired | error, or a warning when it has several supply pins (a board may run from USB) |
+
+- A finding carries the id of the wire that first joined the two ports, so the web panel can select
+  it. The missing-ground finding carries the wire on the part's own supply pin.
+- A supply marker's voltage is its `v=`, or else its label (`5V`, `+5V`). `5V2` reads as 5.2 V.
+- Three inputs take a range, not the voltage they are named after (`RANGED`): `12V` on the L298N,
+  `VSYS 5V` on the Pico, `VCC 4V` on the SIM800L. They are an error only outside it.
+- Not checked: a wired `VCC`/`VDD` with no `v=` on the part or no named voltage on the node, and
+  wired parts whose symbol names no pins (one line that lists them all).
+- `roleOf` is not used here, because it calls a relay's `COM` contact a negative supply.
+- Only nets count. A line drawn by hand between two parts joins nothing.
 
 Anything on a matching layer that cannot be read goes in `unchecked` and is printed as NOT CHECKED,
 never as a pass. Formulas come from `tui/src/engineering/formulas.ts` → `evaluate`.
