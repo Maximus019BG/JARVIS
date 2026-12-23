@@ -23,7 +23,8 @@ export type AgentEvent =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
   | { type: "tool-start"; id: string; name: string; input: unknown }
-  | { type: "tool-end"; id: string; name: string; output: string; failed: boolean }
+  /** `refused` marks a failure that was the permission gate saying no, not the tool going wrong. */
+  | { type: "tool-end"; id: string; name: string; output: string; failed: boolean; refused?: boolean }
   /** A subagent event, tagged with the agent that produced it. */
   | { type: "sub"; agent: string; event: AgentEvent }
   | { type: "error"; message: string }
@@ -103,8 +104,9 @@ export type RunResult = {
   /** The model this turn actually used, as `provider/model`, for per-provider accounting. */
   model: string
   /**
-   * Set when the turn failed and the failure was already reported as an `error` event. The
-   * caller must not report it again — it is here so a caller can still tell the turn failed.
+   * Set when the turn failed and the failure was already reported as an `error` event,
+   * whether on the first request or after some steps had finished (`messages` holds those).
+   * The caller must not report it again — it is here so a caller can still tell the turn failed.
    */
   error?: string
 }
@@ -131,8 +133,9 @@ function stringify(output: unknown): string {
  * message out, and fall back to JSON rather than to nothing.
  */
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === "string") return error
+  // Never empty: callers tell a failed run from a good one by whether there is a message.
+  if (error instanceof Error) return error.message || error.name
+  if (typeof error === "string") return error || "an error with no message"
   if (error && typeof error === "object") {
     const record = error as Record<string, unknown>
     if (typeof record.message === "string" && record.message) return record.message
@@ -372,6 +375,10 @@ export async function run(options: RunOptions): Promise<RunResult> {
     try {
       for await (const part of result.fullStream) {
         switch (part.type) {
+          case "start-step":
+            // The turn went on after the last failure, so that failure is not why it ended.
+            reported = undefined
+            break
           case "text-delta":
             text += part.text
             emit({ type: "text", text: part.text })
@@ -399,6 +406,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
               name: part.toolName,
               output: errorMessage(part.error),
               failed: true,
+              refused: part.error instanceof PermissionDenied || undefined,
             })
             break
           case "finish-step":
@@ -424,8 +432,14 @@ export async function run(options: RunOptions): Promise<RunResult> {
       // An abort usually ends the stream cleanly and is handled below. It only lands here if
       // it interrupted something mid-flight, and then the finished steps are still worth
       // keeping so the next turn knows what already touched disk.
-      if (!abort?.aborted) throw error
-      return { messages: completed, text, usage, interrupted: true, contextLimit, contextTokens, model: model.id }
+      const ended = { messages: completed, text, usage, contextLimit, contextTokens, model: model.id }
+      if (abort?.aborted) return { ...ended, interrupted: true }
+      // Nothing has happened yet, so there is nothing to hand back.
+      if (completed.length === 0 && !text && !sawToolCall) throw error
+      // The connection dropped halfway. Same as any other failure after finished steps.
+      const message = explainAuth(errorMessage(error), config, cwd, model.providerID)
+      if (message !== reported) emit({ type: "error", message })
+      return { ...ended, error: message }
     }
 
     // Groq's refusal can arrive as plain assistant text with finish reason `stop` rather than
@@ -447,23 +461,25 @@ export async function run(options: RunOptions): Promise<RunResult> {
     if (!failedGeneration && unknownTool && retries < MAX_RETRIES && !sawToolCall) failedGeneration = true
 
     if (!failedGeneration) {
+      /** Why the turn failed, if it did. The provider's own words win over the explanations below. */
+      let failure = reported
+      const fail = (message: string) => {
+        emit({ type: "error", message })
+        failure ??= message
+      }
       // Report the outcome, not the provider's wording. Matching on GROQ_REFUSAL_SIGNATURE
       // alone let every other phrasing — and an empty response — fall through both branches
       // and end the turn with nothing said and nothing appended to the session, which reads
       // as jarvis having ignored the prompt. Skipped when the stream already emitted a real
       // error: that one names the actual cause, and this one would only bury it.
       if (!reported && !sawToolCall && !text.trim()) {
-        emit({
-          type: "error",
-          message:
-            "The model returned nothing — no text and no tool call, usually because it could not produce a valid call for the tools available. Try a stronger model, or name the tool you want explicitly (e.g. \"render the blueprint with blueprint_view\").",
-        })
+        fail(
+          "The model returned nothing — no text and no tool call, usually because it could not produce a valid call for the tools available. Try a stronger model, or name the tool you want explicitly (e.g. \"render the blueprint with blueprint_view\").",
+        )
       } else if (text.startsWith(GROQ_REFUSAL_SIGNATURE)) {
-        emit({
-          type: "error",
-          message:
-            "The model kept failing to produce a valid tool call and the provider rejected it. This usually means the model is weak at tool calling for the tools available — try a stronger model, or rephrase the request to name the tool explicitly (e.g. \"render the blueprint with blueprint_view\").",
-        })
+        fail(
+          "The model kept failing to produce a valid tool call and the provider rejected it. This usually means the model is weak at tool calling for the tools available — try a stronger model, or rephrase the request to name the tool explicitly (e.g. \"render the blueprint with blueprint_view\").",
+        )
       } else if (unknownTool) {
         // The provider's own wording was already emitted and names the tool it refused; this
         // says what it means and what to do, which that wording never does. Reached either
@@ -483,8 +499,13 @@ export async function run(options: RunOptions): Promise<RunResult> {
           contextLimit,
           contextTokens,
           model: model.id,
+          error: abort?.aborted ? undefined : failure,
         }
       } catch (error) {
+        // Stopped before the first step finished: there are no response messages to wait for.
+        if (abort?.aborted) {
+          return { messages: completed, text, usage, interrupted: true, contextLimit, contextTokens, model: model.id }
+        }
         // The same failure the stream already emitted arrives here again when the promise
         // rejects. Throwing would have the caller note it a second time, so hand it back as
         // data instead. A failure that was never emitted still throws and is reported once.

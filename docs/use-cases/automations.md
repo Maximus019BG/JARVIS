@@ -1,6 +1,6 @@
 # Automations
 
-Modules: [web/automations](../modules/web/automations/README.md), [web/mcp](../modules/web/mcp/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [web/automations](../modules/web/automations/README.md), [web/mcp](../modules/web/mcp/README.md), [tui/cli](../modules/tui/cli/README.md) · Verified: 2026-12-23 @ e5f5fc6
 
 ## Who and why
 A signed-in user wants a job to run without them: "every weekday at 9, have the agent check the
@@ -230,7 +230,7 @@ writes it.
 | Bad cron expression or zone | 400 `invalid_cron` / `invalid_timezone` with `detail` | Fix it; names like `MON` are not accepted. |
 | No `jarvis work` running | Run stays `running`; the run page says to start `jarvis work` | Start the worker on a paired machine. |
 | Agent job outside `--root` | Step and run `failed`: "cwd is outside the worker's --root" | Fix the node's `cwd` or start the worker with a wider `--root`. |
-| Agent turn errors or times out | Step and run `failed` with the error | Fix the cause and run again; nothing retries. |
+| Agent turn errors (also halfway, after some tools ran) or times out | Step and run `failed` with the error | Fix the cause and run again; nothing retries. |
 | Workstation never answers | Run `failed`: "the workstation did not answer in time". The step row stays `running`, so the run page may still show the waiting hint. | Start a new run. |
 | Cron minute passed with every machine asleep | No run at all | Keep a worker polling. |
 | Result posted twice | Second post gets 200 `ignored: true` | Nothing to do. |

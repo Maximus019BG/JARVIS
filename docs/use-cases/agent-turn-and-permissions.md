@@ -1,6 +1,6 @@
 # Agent turn and permissions
 
-Modules: [tui/agent](../modules/tui/agent/README.md), [tui/tools](../modules/tui/tools/README.md), [tui/ui](../modules/tui/ui/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [tui/agent](../modules/tui/agent/README.md), [tui/tools](../modules/tui/tools/README.md), [tui/ui](../modules/tui/ui/README.md) · Verified: 2026-12-23 @ e5f5fc6
 
 ## Who and why
 A developer types a prompt into `jarvis` (or runs `jarvis run "<prompt>"` in a script). The agent
@@ -51,6 +51,10 @@ same `run` loop and the same session files (`-c` continues the latest session in
 `-s <id>` continues a specific one). There is nobody to ask, so the gate uses `constantAsker`:
 without `-y` every `ask` is rejected, and with `-y` every `ask` is approved. `deny` rules still
 refuse. Text goes to stdout, while tool traces, errors and the final token count go to stderr.
+The exit code is 1 when the run fails or is interrupted, also when the provider fails halfway.
+With `--json`, stdout is one JSON object instead: `ok`, `text`, `error`, `sessionId`, `model`,
+`usage`, `durationMs` and `tools` (each with `failed` and `refused`). An unknown `--option` stops
+the run, and text after a bare `--` is always prompt.
 `jarvis work` runs automation jobs the same way.
 
 ## Business rules
@@ -90,8 +94,11 @@ refuse. Text goes to stdout, while tool traces, errors and the final token count
   carries on without that tool.
 - **Headless without `-y`:** every `ask` tool fails the same way. Add a rule such as
   `"bash:git ": "allow"`, or pass `-y`.
+- **The provider fails, or the connection drops, after some steps:** the steps that finished are saved in the session, the
+  error is shown, and the turn counts as failed.
 - **Context window full:** the TUI and `jarvis run` compact once and retry. If that fails too,
-  the error is shown.
+  the error is shown. Only earlier turns can be compacted, so a new session, such as a plain
+  `jarvis run` or a `jarvis work` job, fails with the provider's error.
 - **The model returns nothing**, or keeps calling tools that do not exist: after the retries,
   an error suggests a stronger model or naming the tool explicitly.
 - **Bad API key:** auth-shaped errors are rewritten to name the missing `{env:…}` variable or

@@ -7,7 +7,7 @@ import { ConfigSchema, merge, substitute, configFiles, ConfigError } from "../sr
 import { persistPermission } from "../src/config/persist.ts"
 import { catalogKey, modelInfo } from "../src/agent/catalog.ts"
 import { parseModelID, listModels, defaultModelID } from "../src/agent/provider.ts"
-import { parseArgs } from "../src/index.tsx"
+import { parseArgs, runArgs } from "../src/index.tsx"
 
 const tmp = () => mkdtempSync(join(tmpdir(), "jarvis-test-"))
 
@@ -106,6 +106,24 @@ describe("model listing", () => {
   test("falls back to the first configured model", () => {
     expect(defaultModelID(config)).toBe("a/one")
     expect(defaultModelID(ConfigSchema.parse({ model: "a/two", ...config }))).toBe("a/two")
+  })
+})
+
+describe("runArgs", () => {
+  const args = (...argv: string[]) => runArgs(parseArgs(["run", ...argv]).rest.slice(1))
+
+  test("--json is an option, not prompt text", () => {
+    expect(args("fix", "--json", "it")).toEqual({ json: true, prompt: "fix it" })
+  })
+
+  test("an unknown option stops the run instead of reaching the model", () => {
+    expect(() => args("fix", "--jsno")).toThrow(/unknown option --jsno/)
+  })
+
+  test("everything after -- is prompt, and so is a quoted prompt that starts with dashes", () => {
+    expect(args("--json", "--", "what", "does", "--yes", "-y", "do")).toEqual({ json: true, prompt: "what does --yes -y do" })
+    expect(parseArgs(["run", "--", "-y"]).yes).toBe(false)
+    expect(args("--verbose is broken, fix it").prompt).toBe("--verbose is broken, fix it")
   })
 })
 

@@ -2,7 +2,7 @@ import type { ModelMessage } from "ai"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { errorMessage, run, type Effort, type Usage } from "../agent/agent.ts"
 import { attach } from "../agent/attach.ts"
-import { compactSession, generateTitle, isOverflow, NothingToCompact } from "../agent/compact.ts"
+import { compactSession, generateTitle, NothingToCompact, withOverflowRetry } from "../agent/compact.ts"
 import { providerOf, record } from "../agent/metrics.ts"
 import { remoteAnswer } from "../agent/remote-approval.ts"
 import { pushSession } from "../agent/session-sync.ts"
@@ -281,7 +281,7 @@ export function useTurn({ config, cwd, extensions, mcpTools, agent, model, effor
       appendMessages(active, [{ role: "user", content: attached.content }])
       setBusy(true)
       const started = Date.now()
-      // Set by the catch below, read by the finally, so the closing earcon can tell a turn
+      // Set when the turn fails either way, read by the finally, so the closing earcon can tell a turn
       // that finished from one that fell over.
       let failed = false
       setInFlight({ input: 0, output: 0, cost: 0 })
@@ -339,17 +339,13 @@ export function useTurn({ config, cwd, extensions, mcpTools, agent, model, effor
             ceiling.current = spent.current + config.maxCost
           }
 
-          let result
-          try {
-            result = await attempt()
-          } catch (error) {
-            // The window filled up. Summarizing and retrying is the only thing that can
-            // help, and the alternative is a dead session.
-            if (controller.signal.aborted || !isOverflow(error)) throw error
+          // When the window fills up, summarizing and retrying is the only thing that can help,
+          // and the alternative is a dead session.
+          const result = await withOverflowRetry(active, controller.signal, attempt, () => {
             note("context window exceeded — compacting and retrying")
-            if (!(await runCompact("overflow"))) throw error
-            result = await attempt()
-          }
+            return runCompact("overflow")
+          })
+          failed = Boolean(result.error)
 
           appendMessages(active, result.messages)
           // An interruption records as a success: the tokens were really spent and the
