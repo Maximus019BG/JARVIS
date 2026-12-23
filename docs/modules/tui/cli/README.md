@@ -1,6 +1,6 @@
 # CLI
 
-Code: `tui/src/index.tsx`, `tui/src/cli/` (except `cli/voice.ts`), `tui/install.sh`, `tui/docker/` · Verified: 2026-12-23 @ e5f5fc6
+Code: `tui/src/index.tsx`, `tui/src/cli/` (except `cli/voice.ts`), `tui/install.sh`, `tui/docker/` · Verified: 2026-12-18 @ 95f63c6
 
 ## Purpose
 The `jarvis` entry point and its non-interactive subcommands: argument parsing and dispatch,
@@ -13,36 +13,17 @@ Usage: [tui/README.md → Install](../../../../tui/README.md#install),
 
 **Dispatch** (`index.tsx` → `main`):
 1. `parseArgs` pulls out global flags; everything else lands in `rest`. The first `rest` item is
-   the subcommand. After a bare `--`, everything is text.
+   the subcommand.
 2. `withHostedFallback(loadConfig())` runs once for every subcommand, before anything can call
    the throwing `defaultModelID` (see [agent](../agent/README.md)).
 3. Each subcommand dynamic-imports its module, so `jarvis models` does not load the TUI.
-4. Errors print `jarvis: <message>` and exit 1. For `run --json` they also print
-   `{ok: false, text: "", error, tools: []}` on stdout.
+4. Errors print `jarvis: <message>` and exit 1.
 
 **Headless run** (`cli/headless.ts` → `runHeadless`): opens or resumes a session
 (`openSession`), appends the prompt, loads extensions and MCP in parallel (failures become
 warnings), builds a `PermissionGate` with `constantAsker(yes)`, and calls `agent.ts` → `run`.
 On a context-overflow error it compacts once and retries. Text goes to stdout; tool traces,
-errors and the token/cost line go to stderr. Returns a `HeadlessResult` (the `RunResult` plus
-`sessionId`, `durationMs` and `tools`) for in-process callers.
-`index.tsx` sets exit code 1 when the result has an `error` or was interrupted.
-
-**`jarvis run --json`**: `runArgs` splits the options from the prompt and refuses an unknown `--option`.
-`runHeadless` then keeps stdout empty, and `jsonReport` builds the one line `index.tsx` prints:
-
-| Field | Meaning |
-|---|---|
-| `ok` | `true` when the run did not fail and was not interrupted |
-| `text` | The answer, as far as it got |
-| `error` | Why it failed; absent on success |
-| `sessionId`, `model`, `durationMs` | Absent when the run could not start |
-| `usage` | `{input, output, cost}` of the main agent, without subagents. `cost` is left out when it is 0 or the price is unknown |
-| `tools` | `[{name, input, failed, refused}]`, subagents' calls included. `refused` means the permission rules said no |
-
-With `--json`, `console.log` from plugins and custom tools goes to stderr. One that writes to
-`process.stdout` itself still gets into the output.
-
+errors and the token/cost line go to stderr. Returns the `RunResult` for in-process callers.
 No `ask` callback is passed, so the `ask` and `find_item` tools are absent.
 
 **Worker** (`cli/work.ts` → `work`): the web app cannot reach a NATed machine, so this polls.
@@ -89,8 +70,8 @@ at `/config/jarvis`, and a `jarvis-data` volume at `/data`.
 ## Files
 | File | Responsibility |
 |---|---|
-| `tui/src/index.tsx` | Entry point: `HELP`, `VERSION`, `parseArgs`, `runArgs`, subcommand dispatch, exit codes |
-| `tui/src/cli/headless.ts` | `runHeadless`: one prompt without the TUI; `jsonReport` |
+| `tui/src/index.tsx` | Entry point: `HELP`, `VERSION`, `parseArgs`, subcommand dispatch |
+| `tui/src/cli/headless.ts` | `runHeadless`: one prompt without the TUI |
 | `tui/src/cli/work.ts` | `work`: automation job worker |
 | `tui/src/cli/init.ts` | `init`: scaffold `.jarvis/` examples; `initReport`: that plus `initProject`, as text |
 | `tui/src/cli/config-report.ts` | `configReport`: the `jarvis config` / `/config` text |
@@ -184,9 +165,9 @@ Run from `tui/`: `bun test`.
 
 | Test | Covers |
 |---|---|
-| `tui/test/config.test.ts` | `parseArgs`, `runArgs` |
-| `tui/test/headless.test.ts` | `runHeadless` with sessions, failures and overflow; the real `jarvis run` against a fake provider: exit codes and `--json` |
-| `tui/test/work.test.ts` | `work`, `within`, root refusal, a job that fails mid-run |
+| `tui/test/config.test.ts` | `parseArgs` |
+| `tui/test/headless.test.ts` | `runHeadless` with sessions |
+| `tui/test/work.test.ts` | `work`, `within`, root refusal |
 | `tui/test/discover.test.ts` | `trust`, `trustNotice` |
 | `tui/test/pair-flow.test.ts` | `requestCode`, `pollForToken` |
 | `tui/test/pair.test.ts` | `pair`, `unpair`, `pairArgs`, credentials file |

@@ -1,6 +1,6 @@
 # Agent
 
-Code: `tui/src/agent/` · Verified: 2026-12-23 @ e5f5fc6
+Code: `tui/src/agent/` · Verified: 2026-12-22 @ c5cb855
 
 ## Purpose
 The agent loop and everything around a turn: resolving agents and models, building the system
@@ -33,16 +33,13 @@ Usage of agents, providers and sessions is in [tui/README.md](../../../../tui/RE
    model's info says `reasoning: true`; each provider package maps it (`anthropic.effort`,
    `reasoning_effort`). A config `options` effort wins. Subagents inherit it.
 7. The `fullStream` is mapped to `AgentEvent`s (`text`, `reasoning`, `tool-start`, `tool-end`,
-   `usage`, `error`, and `sub` for subagent events). A `tool-end` the permission gate refused has `refused: true`. Errors go through `explainAuth` first.
+   `usage`, `error`, and `sub` for subagent events). Errors go through `explainAuth` first.
 8. Retry (max 2) when the attempt produced no tool call and either: finish reason was
    `failed_generation`, the text starts with Groq's "Failed to call a function", or the provider
    rejected an unknown tool name (`UNKNOWN_TOOL` regex). A user-role hint is appended and the
    failed output is discarded. On the last unknown-tool retry the loadout calls `loadAll()`.
 9. Returns `RunResult`: new messages, text, summed `usage`, `contextTokens` (last step's prompt
-   tokens, i.e. window occupancy), `contextLimit`, model id, and `error` when the turn failed.
-   That covers a provider failing after some steps had finished (`messages` keeps those steps)
-   and a model that returned nothing. A failure the turn recovered from in a later step is not
-   an `error`. It was already emitted as an event, so callers must not print it again.
+   tokens, i.e. window occupancy), `contextLimit`, model id, and `error` if already reported.
 
 **Subagents**: `spawn` exists only when `depth < MAX_DEPTH` (1). It reruns `run` with the target
 agent, fresh messages, the shared `read` map, and no continuity; it writes its own metric record
@@ -71,10 +68,8 @@ with the device token as the API key. Never persisted.
 `compact` lines. `loadSession` folds compact lines in order so each replaces everything before it
 with a summary user/assistant pair plus the kept turn. `compact.ts` → `compactSession` summarises
 everything before `lastTurnStart` with `smallModel` and appends a compact line; the full history
-stays on disk for `exportMarkdown`. The UI compacts automatically at 85% of `contextLimit`.
-On `isOverflow` the TUI and `jarvis run` compact once and retry once, through `withOverflowRetry`.
-It accepts the failure thrown or as `result.error`, saves the steps that finished first so their
-tools do not run again, and adds up the usage of both attempts.
+stays on disk for `exportMarkdown`. The UI compacts automatically at 85% of `contextLimit`, and
+`jarvis run` compacts once and retries on `isOverflow`.
 
 **Remote side channels** (all no-ops unless paired):
 - `remote-approval.ts` → `remoteAnswer`: posts the permission request, polls until answered,
@@ -90,7 +85,7 @@ tools do not run again, and adds up the usage of both attempts.
 | `tui/src/agent/agent-def.ts` | Built-in agents, markdown/config agent loading: `loadAgents`, `resolveAgent`, `spawnableAgents`, `agentPrompt`, `DEFAULT_AGENT` |
 | `tui/src/agent/attach.ts` | `attach`: turns `@image.png` mentions into base64 file parts (5 MB cap, workspace only) |
 | `tui/src/agent/catalog.ts` | models.dev cache: `modelInfo`, `catalogModels`, `catalogKey` |
-| `tui/src/agent/compact.ts` | `compactSession`, `generateTitle`, `isOverflow`, `withOverflowRetry`, `render`, `NothingToCompact` |
+| `tui/src/agent/compact.ts` | `compactSession`, `generateTitle`, `isOverflow`, `render`, `NothingToCompact` |
 | `tui/src/agent/hosted.ts` | Hosted gateway as a provider: `withHostedFallback`, `hostedEntry`, `hostedVoiceEntry`, `hostedBaseURL`, `hostedToken`, `hostedGuidance` |
 | `tui/src/agent/metrics.ts` | Per-turn `metrics.jsonl`: `record`, `readRecords`, `rollup`, `groupBy`, `bar`, `providerOf` |
 | `tui/src/agent/model-discovery.ts` | Model lists for setup: `discoverModels`, `parseOpenAIModels`, `parseAnthropicModels`, `mergeDiscovered`, `discoveryArgs`, `impliedBaseURL` |

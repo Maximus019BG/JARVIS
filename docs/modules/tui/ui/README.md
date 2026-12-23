@@ -1,6 +1,6 @@
 # UI
 
-Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-23 @ e5f5fc6
+Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-18 @ 29fdffd
 
 ## Purpose
 
@@ -114,7 +114,7 @@ and `ask` prompts, and runs the agent. `send(prompt)`:
 4. Runs `tui/src/agent/agent.ts` → `run` with the `PermissionGate`, MCP and extension tools, `askUser` for the
    `ask` tool, and `onEvent`, which folds each event into items with `tui/src/ui/transcript.ts` →
    `applyEvent` and pushes top-level text deltas to the speech session.
-5. If the provider reports a context overflow, compacts and retries once (`compact.ts` → `withOverflowRetry`).
+5. If the provider reports a context overflow, compacts (`compactSession`) and retries once.
 6. On success: appends the response messages, records metrics (`record`), adds cost, stores
    `contextTokens`, generates a title once per session (`generateTitle`), and auto-compacts when
    prompt tokens exceed 85% of the context window (`COMPACT_AT`).
@@ -360,7 +360,6 @@ Run from `tui/`: `bun test` (all) or `bun test test/<file>`.
 | Test | Covers |
 |---|---|
 | `tui/test/ui.test.ts` | `suggest`, `applyEvent`, `attachPatch`, `activeBlueprint`, `restore`, `segments`, `parseGit`, `resolveMotion`, `lerpHex`, `pickerChoices`, `runCommand`, `outputBudget`, `patchStat`, `reasoningLines` |
-| `tui/test/use-turn.test.tsx` | `useTurn`: a full context compacts once and retries once |
 | `tui/test/vim.test.ts` | `vimKey` |
 | `tui/test/thinking.test.tsx` | Reasoning blocks and tool-card diffs folding on click in `Messages` |
 | `tui/test/editor-ui.test.tsx` | `Editor` push-to-talk button (label, narrow width, click) |

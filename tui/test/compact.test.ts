@@ -204,7 +204,7 @@ describe("isOverflow", () => {
   })
 
   test("does not mistake ordinary failures for overflow", () => {
-    for (const message of ["429 rate limit exceeded", "connection reset", "invalid api key", "context deadline exceeded", "context canceled"]) {
+    for (const message of ["429 rate limit exceeded", "connection reset", "invalid api key"]) {
       expect(isOverflow(new Error(message))).toBe(false)
     }
   })
