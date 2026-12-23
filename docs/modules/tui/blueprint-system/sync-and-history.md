@@ -1,6 +1,6 @@
 # Blueprint sync and history
 
-Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{store,sync,credentials}.ts` · Verified: 2026-10-13 @ c292f2f
+Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{store,sync,credentials}.ts` · Verified: 2026-12-23 @ e5f5fc6
 
 The device's local git repo is the source of truth. The web keeps an append-only mirror of it
 (`blueprint_version` rows) so history can be shown without a checkout. Usage:
@@ -21,12 +21,13 @@ project so it never nests a `.git` in the user's repo.
 | `ensureRepo(root)` | `git init --initial-branch=main` on first use and sets a local `user.name`/`user.email`, because a fresh Pi has no global git identity. |
 | `readDoc(root, name)` | `parseDoc` on the file. A missing file gives an error that lists up to 20 existing names and says how to create one. |
 | `readOrCreate(root, name)` | `readDoc`, or `emptyDoc` if missing. Every writing tool uses this so a model does not need a separate `create` call. |
-| `writeDoc(root, name, doc, message)` | Writes `serialize(doc)`, stages it, and commits `"<name>: <message>"`. If nothing changed, it makes no commit and returns the current HEAD (or `"unchanged"`). Returns the short sha. |
+| `writeDoc(root, name, doc, message)` | Writes `serialize(doc)` to a temporary file and renames it over the old one, so a process polling the file never reads half of it. Then stages it, and commits `"<name>: <message>"`. If nothing changed, it makes no commit and returns the current HEAD (or `"unchanged"`). Returns the short sha. |
 | `deleteDoc(root, name)` | `git rm` plus a commit. |
 | `exists`, `listBlueprints(root)` | `listBlueprints` returns name, entity and layer counts and the last commit per file. A file that does not parse is still listed (with zero counts). |
 | `history(root, name, limit = 20)` | `Commit[]` newest first: short `sha`, `message`, ISO `at`, `relative`, `author`. Filtered to that one file. |
 | `docAt(root, name, sha)` | `git show <sha>:<file>`, parsed. Powers `blueprint_view at:`. |
-| `git`, `gitOrThrow` | Thin `Bun.spawnSync` wrappers. Also used by `tui/src/code/`. |
+| `docText(root, name)` | The raw file, or `undefined` when it is missing. `jarvis pi` polls it and parses only when it changed. |
+| `git`, `gitOrThrow` | Thin `Bun.spawnSync` wrappers. Also used by `tui/src/code/`. `gitOrThrow` tries again up to 5 times, 100 ms apart, when another process holds a git lock. |
 
 Every write is a commit, so every agent edit is one version. No-op edits do not commit.
 

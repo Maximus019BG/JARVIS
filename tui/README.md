@@ -667,7 +667,7 @@ jarvis pi plate              draw into the `plate` blueprint
 | pinch thumb and index | pen down; release commits the stroke |
 | point, hold ~400 ms | cycle the tool (auto · line · polyline · rect · circle · arc · path) |
 | open palm | discard the stroke in progress |
-| closed fist | undo the last entity |
+| closed fist | undo your last stroke (never something the agent drew) |
 | two hands pinching | zoom |
 
 In `auto` the shape is inferred from what you drew; pick a tool and it is forced, so a
@@ -678,6 +678,9 @@ is what makes hand-drawn shapes actually join.
 projected in turn; pinch on each. The reported mean error is in millimetres — under about
 2 mm is good, and anything over 5 mm warns. Nothing can derive this: it depends on where the
 projector is sitting.
+
+The table follows the file: when the agent on the same machine edits the drawing, the change
+shows within about a second and glows yellow for two. Your strokes are added to its version.
 
 The projected view is at `http://localhost:7331/projector`. It is display-only — the daemon
 sends it flattened geometry and ignores anything it sends back, so the browser can crash or
