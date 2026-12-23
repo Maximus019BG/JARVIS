@@ -1,7 +1,7 @@
 # Blueprint data model
 
 Part of [Blueprint system](README.md). Code: `tui/src/blueprint/schema.ts`,
-`tui/src/blueprint/symbols/index.ts` · Verified: 2026-10-13 @ c292f2f
+`tui/src/blueprint/symbols/index.ts` · Verified: 2026-12-23 @ e5f5fc6
 
 ## The document
 
@@ -88,6 +88,9 @@ A part disappears when all its entities are deleted (`runOps` `delete`) or did n
 (`merge.ts` → `mergeParts`).
 
 ## Nets
+
+Nets are pairs. `netlist.ts` → `netlist(doc)` joins them into nodes: every port on one piece of
+copper, with its pin name, and the ids of the wires that draw it. Nothing stores the nodes.
 
 `NetSchema`: `{ id, from, to, wire, label? }`. `from` and `to` are port addresses `"REF.PORT"`,
 1-based (`R1.2`). `wire` is the id of the polyline that draws it.

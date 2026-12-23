@@ -1,3 +1,4 @@
+import { voltsOf } from "./netlist.ts"
 import type { Op } from "./ops.ts"
 import { dirsOf } from "./place.ts"
 import { wireSegments } from "./route.ts"
@@ -33,24 +34,6 @@ const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const SOURCE = /(^|\/)(supply-|ground|earth|battery$|cell$|psu|power-supply)/
 
 const isSource = (part: Part) => SOURCE.test(part.symbol)
-
-/**
- * The volts a pin name commits to, if it names any.
- *
- * This is not decoration. `3V3` and `VIN 5V` are both "the positive end of something", and
- * wiring them to one rail shorts 3.3 V to 5 V — which damages hardware rather than merely
- * looking wrong on paper. A rule that reads pin names has to read all of what they say.
- */
-export function voltsOf(pin: string | undefined): number | undefined {
-  for (const token of (pin ?? "").toLowerCase().split(/[\s/,]+/)) {
-    const match = /^([0-9]+)v([0-9]+)?$|^([0-9]+(?:\.[0-9]+)?)v$/.exec(token)
-    if (!match) continue
-    // `3v3` is 3.3 V written the way it is silkscreened; `3.3v` and `5v` are the plain forms.
-    if (match[1]) return Number(match[2] ? `${match[1]}.${match[2]}` : match[1])
-    if (match[3]) return Number(match[3])
-  }
-  return undefined
-}
 
 /**
  * Every port with no net on it yet.

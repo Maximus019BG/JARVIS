@@ -214,7 +214,7 @@ export const blueprintsModule: McpModule = {
       name: "blueprint_check",
       title: "Check a blueprint against design rules",
       description:
-        "Runs the engineering checks: IEC 60364 cable sizing and voltage drop for `electrical`, EN door widths and stair geometry for `building`, power budgets and pin clashes for `iot`. Use after an edit — geometry that draws fine can still be wrong.",
+        "Runs the engineering checks: IEC 60364 cable sizing and voltage drop for `electrical`, EN door widths and stair geometry for `building`, power budgets, pin clashes, shorts, mixed voltages and missing grounds for `iot`. Use after an edit — geometry that draws fine can still be wrong.",
       scope: "blueprints:read",
       input: z.object({
         blueprintId,

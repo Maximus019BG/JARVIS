@@ -1,6 +1,6 @@
 # Extensions
 
-Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-22 @ 1fe4b4f
+Code: `tui/src/extend/`, `tui/assets/global/` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Purpose
 Everything a `.jarvis` directory (project or global) can add without forking jarvis: slash
@@ -85,7 +85,7 @@ copies `agents/*.md` into `~/.config/jarvis/agents/` when absent and each skill 
 | `tui/assets/global/skills/electrical-schematics/references/calculations.md` | Calculation reference |
 | `tui/assets/global/skills/electrical-schematics/references/standards.md` | Standards reference |
 | `tui/assets/global/skills/electrical-schematics/references/symbols.md` | Symbol index |
-| `tui/assets/global/skills/iot-blueprints/SKILL.md` | Microcontroller wiring and block diagrams |
+| `tui/assets/global/skills/iot-blueprints/SKILL.md` | Microcontroller wiring and block diagrams; what the wiring check reads (`v=`, pin names) |
 | `tui/assets/global/skills/iot-blueprints/references/buses.md` | I2C/SPI/UART conventions |
 | `tui/assets/global/skills/iot-blueprints/references/power.md` | Power and battery budgets |
 | `tui/assets/global/skills/iot-blueprints/references/symbols.md` | Symbol index |
