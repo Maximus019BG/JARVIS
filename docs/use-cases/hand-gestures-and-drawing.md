@@ -1,6 +1,6 @@
 # Hand gestures and drawing
 
-Modules: [tui/pi-vision](../modules/tui/pi-vision/README.md), [web/vision](../modules/web/vision/README.md), [tui/ui](../modules/tui/ui/README.md), [`models/`](../../models/README.md) · Verified: 2026-10-15 @ aff1145
+Modules: [tui/pi-vision](../modules/tui/pi-vision/README.md), [web/vision](../modules/web/vision/README.md), [tui/ui](../modules/tui/ui/README.md), [`models/`](../../models/README.md) · Verified: 2026-12-23 @ e5f5fc6
 
 ## Who and why
 
@@ -69,8 +69,11 @@ pen events or commands.
    - **Pi projector.** `tui/src/pi/index.ts` → `runPi` serves the projector page on port 7331 and
      pushes the scene, live stroke and cursor over the `/live` WebSocket. Pen points go through
      the saved calibration (a homography) into sheet coordinates. Each fitted stroke is committed to
-     the blueprint store. A fist deletes the last entity, pointing cycles the tool, and an open palm
-     cancels. The browser can only watch: messages from it are ignored.
+     the blueprint store. A fist removes the last stroke drawn by hand in this run, never something
+     the agent drew. Pointing cycles the tool, and an open palm cancels. When the agent on the same
+     machine edits the blueprint, the sheet shows it within about a second, with the changed parts
+     in yellow for 2 seconds. A stroke in progress is finished first, and both edits are kept
+     (`tui/src/pi/live-doc.ts` → `LiveDoc`). The browser can only watch: messages from it are ignored.
 10. **Calibrate** (Pi only). `jarvis pi calibrate` projects four targets, inset 15% from the sheet
     corners. The user pinches each one. The homography and its mean error are saved to
     `calibration.json` in the data dir. Above 5 mm the daemon prints a warning to recalibrate.
@@ -131,7 +134,10 @@ hand leaves. A motion fires on its first frame, and then nothing fires for `cool
 - **Not https.** The client refuses to stream the camera to a plain-http server other than localhost.
 - **Pi.** Missing models stop `jarvis pi` with "run `jarvis pi models` first". A missing
   `onnxruntime-node` stops the worker. Add it with `bun add onnxruntime-node`. A missing or stale
-  calibration starts calibration first.
+  calibration starts calibration first. While drawing, a blueprint file that cannot be read, or a
+  store another process keeps locked, is reported on the sheet and the drawing stays up. A stroke
+  finished while the file is unreadable is not saved. A deleted blueprint stays projected, and
+  the next stroke saves it again.
 
 ## Related
 

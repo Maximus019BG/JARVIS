@@ -1,6 +1,6 @@
 // The only file here that touches the filesystem or spawns anything. Everything else in
 // this directory is pure so the web app and the Pi can import it; keep it that way.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Config } from "../config/config.ts"
 import { dataDir } from "../config/paths.ts"
@@ -56,8 +56,15 @@ export function git(root: string, args: string[]): GitResult {
   return { ok: result.exitCode === 0, out: result.stdout.toString().trim(), err: result.stderr.toString().trim() }
 }
 
+/** Another process holds the index or a ref: `jarvis pi` and the agent commit to one store. */
+const GIT_BUSY = /\.lock\b|cannot lock ref/
+
 export function gitOrThrow(root: string, args: string[]): string {
-  const result = git(root, args)
+  let result = git(root, args)
+  for (let tries = 0; tries < 5 && !result.ok && GIT_BUSY.test(result.err); tries++) {
+    Bun.sleepSync(100)
+    result = git(root, args)
+  }
   if (!result.ok) throw new BlueprintError(`git ${args[0]} failed: ${result.err || result.out}`)
   return result.out
 }
@@ -137,6 +144,16 @@ export function readDoc(root: string, name: string): BlueprintDoc {
   }
 }
 
+/** The file as text, or undefined when it is not there. For a reader that polls and only parses changes. */
+export function docText(root: string, name: string): string | undefined {
+  try {
+    return readFileSync(filePath(root, name), "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    throw error
+  }
+}
+
 /**
  * Read, or hand back a fresh empty document. Every writing path wants this: making a caller
  * `create` before it can draw is a two-call handshake, and a model that fumbles the first
@@ -151,7 +168,10 @@ export function readOrCreate(root: string, name: string): BlueprintDoc {
 export function writeDoc(root: string, name: string, doc: BlueprintDoc, message: string): string {
   ensureRepo(root)
   const file = `${safeName(name)}${SUFFIX}`
-  writeFileSync(join(root, file), serialize(doc))
+  // Written beside and renamed, so `jarvis pi` polling this file never reads half of it.
+  const partial = join(root, `.${file}.${process.pid}.part`)
+  writeFileSync(partial, serialize(doc))
+  renameSync(partial, join(root, file))
   gitOrThrow(root, ["add", "--", file])
 
   // Nothing staged means the ops were a no-op — an empty commit would add a version with

@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ 6d37c96
+Code: `tui/src/blueprint/` · Verified: 2026-12-23 @ e5f5fc6
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit
@@ -64,7 +64,7 @@ app compile it through the `@blueprint/*` alias (see [web/blueprints](../../web/
 | `tui/src/blueprint/pick.ts` | Selection geometry: `hitTest`, `entitiesWithin`, `gridStep`. |
 | `tui/src/blueprint/fit.ts` | `fitStroke`: turns a hand-drawn stroke into one clean entity (smooth, simplify, classify, snap). |
 | `tui/src/blueprint/check.ts` | `checkDoc` and `formatReport`: geometry and connectivity checks, plus electrical, building and IoT rules read from `REF \| key=value` annotations. |
-| `tui/src/blueprint/store.ts` | The git-backed store: `safeName`, `readDoc`, `readOrCreate`, `writeDoc`, `deleteDoc`, `history`, `docAt`, `listBlueprints`. Also exports `git` and `gitOrThrow` for `tui/src/code/`. |
+| `tui/src/blueprint/store.ts` | The git-backed store: `safeName`, `readDoc`, `readOrCreate`, `writeDoc`, `deleteDoc`, `history`, `docAt`, `docText`, `listBlueprints`. Also exports `git` and `gitOrThrow` for `tui/src/code/`. |
 | `tui/src/blueprint/sync.ts` | `push`, `pull` and `status` against the web API. Exports `call`, the authenticated fetch helper other modules reuse. |
 | `tui/src/blueprint/credentials.ts` | Reads and writes the device pairing file (`credentials.json`, mode 0600). |
 | `tui/src/blueprint/tools.ts` | The agent tools `blueprint`, `blueprint_edit`, `blueprint_view`, `blueprint_check`, `blueprint_sync`, and `blueprintTools`, which also adds `blueprint_symbol` and `blueprint_thread`. |

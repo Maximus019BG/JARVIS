@@ -1,6 +1,6 @@
 # Blueprints
 
-Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-22 @ e96c7ff
+Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-23 @ e5f5fc6
 
 ## Who and why
 A blueprint is a 2D technical drawing: a wiring schematic, a floor plan or an IoT board layout.
@@ -82,6 +82,11 @@ give the same result twice, or the stored drawing would differ from the one the 
   It shows one version, diffs two of them (by sha or `v<n>`), and restores one.
   Restore never rewrites history. It appends a copy of the old version as the new head
   (`restore v<n>`).
+
+### On the projected table
+`jarvis pi` projects one blueprint and follows its file. An edit by the agent on the same machine
+shows within about a second, and a hand-drawn stroke is added to the newest version of the file.
+See [hand gestures and drawing](hand-gestures-and-drawing.md).
 
 ## Business rules
 - **Names** are file names on every syncing device: `^[a-z0-9][a-z0-9-]{0,63}$`. The terminal
