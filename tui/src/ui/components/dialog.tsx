@@ -75,6 +75,7 @@ export function Picker({
   motion,
   allowOther,
   onPick,
+  onPickMany,
   onDelete,
   onCancel,
 }: {
@@ -87,6 +88,8 @@ export function Picker({
   /** Adds an `Other…` entry that opens a one-line field, so the answer is not list-bound. */
   allowOther?: boolean
   onPick: (value: string) => void
+  /** When given, space marks entries and enter hands over every marked one (or the highlighted one). */
+  onPickMany?: (values: string[]) => void
   /** When given, `shift+D` removes the highlighted entry after a confirmation. */
   onDelete?: (value: string) => void
   onCancel: () => void
@@ -96,6 +99,7 @@ export function Picker({
   const [pending, setPending] = useState<Choice | null>(null)
   /** The free-text answer, once `Other…` has been chosen. Null means the list is up. */
   const [other, setOther] = useState<string | null>(null)
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const box = useRef<BoxRenderable>(null)
   // Read at press time rather than mirrored into state: the select owns the highlight, and
   // a copy would only be a second thing that can be wrong.
@@ -138,7 +142,16 @@ export function Picker({
       return
     }
     if (key.name === "escape") onCancel()
-    else if (key.name === "backspace") setQuery((value) => value.slice(0, -1))
+    else if (onPickMany && key.name === "space") {
+      const target = filtered[list.current?.getSelectedIndex() ?? 0]
+      if (target) {
+        setMarked((was) => {
+          const next = new Set(was)
+          if (!next.delete(target.value)) next.add(target.value)
+          return next
+        })
+      }
+    } else if (key.name === "backspace") setQuery((value) => value.slice(0, -1))
     // opentui names the space bar "space", so it needs its own case or multi-word
     // queries are impossible.
     else if (key.name === "space") setQuery((value) => `${value} `)
@@ -146,7 +159,7 @@ export function Picker({
   })
 
   const options: SelectOption[] = filtered.map((choice) => ({
-    name: choice.label,
+    name: onPickMany ? `${marked.has(choice.value) ? "◉" : "○"} ${choice.label}` : choice.label,
     description: choice.hint ?? "",
     value: choice.value,
   }))
@@ -181,7 +194,7 @@ export function Picker({
             ? "y delete · any other key keeps it"
             : other !== null
               ? "enter send · esc back"
-              : `↑↓ enter${onDelete ? " · shift+D del" : ""} · esc · ${filtered.length}/${choices.length}`,
+              : `↑↓${onPickMany ? ` · space mark${marked.size > 0 ? ` (${marked.size})` : ""}` : ""} enter${onDelete ? " · shift+D del" : ""} · esc · ${filtered.length}/${choices.length}`,
           width - 4,
         )}
         style={{
@@ -235,6 +248,7 @@ export function Picker({
               if (!option) return
               const value = String(option.value)
               if (value === OTHER) setOther("")
+              else if (onPickMany) onPickMany(marked.size > 0 ? [...marked] : [value])
               else onPick(value)
             }}
             style={{ flexGrow: 1 }}
@@ -246,6 +260,15 @@ export function Picker({
 }
 
 export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+/**
+ * `clip` from the other end, keeping the last `max` characters.
+ *
+ * For text that is still being written — a live transcript — where the interesting part is
+ * the end. Clipping from the right there pins the opening words on screen and hides every
+ * word as it arrives, which is precisely backwards.
+ */
+export const tail = (text: string, max: number) => (text.length > max ? `…${text.slice(1 - max)}` : text)
 
 /** Preamble lines of a unified patch, which the diff view does not render. */
 export const PATCH_HEADER = /^(Index: |={10,}$|--- |\+\+\+ |@@ )/
@@ -327,8 +350,10 @@ export function PermissionPrompt({
         )}
       </scrollbox>
       <text fg={theme.muted} style={{ flexShrink: 0 }}>
-        <span fg={theme.success}>y</span> allow once <span fg={theme.success}>a</span> always allow{" "}
-        <span fg={theme.hint}>{grant}</span> <span fg={theme.error}>n</span> reject
+        {/* Key chips: bold key in brackets, each action set apart by a dot, so the three
+            answers scan as three buttons rather than one sentence. */}
+        <b fg={theme.success}>[y]</b> allow once · <b fg={theme.success}>[a]</b> always allow{" "}
+        <span fg={theme.hint}>{grant}</span> · <b fg={theme.error}>[n]</b> reject
       </text>
     </box>
   )

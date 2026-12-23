@@ -22,10 +22,12 @@ import * as syncLog from "~/server/db/schemas/sync_log";
 import * as idempotencyKey from "~/server/db/schemas/idempotency_key";
 import * as scriptFile from "~/server/db/schemas/script_file";
 import * as blueprintVersion from "~/server/db/schemas/blueprint_version";
+import * as codeProject from "~/server/db/schemas/code_project";
 import * as approval from "~/server/db/schemas/approval";
 import * as agentSession from "~/server/db/schemas/agent_session";
 import * as sessionPrompt from "~/server/db/schemas/session_prompt";
 import * as gatewayUsage from "~/server/db/schemas/gateway_usage";
+import * as visionItem from "~/server/db/schemas/vision_item";
 
 const globalForDb = globalThis as unknown as {
   conn: postgres.Sql | undefined;
@@ -56,10 +58,12 @@ export const schema = {
   ...idempotencyKey,
   ...scriptFile,
   ...blueprintVersion,
+  ...codeProject,
   ...approval,
   ...agentSession,
   ...sessionPrompt,
   ...gatewayUsage,
+  ...visionItem,
 };
 
 export const db = drizzle(conn, {

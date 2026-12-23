@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { utimesSync } from "node:fs"
+import { join } from "node:path"
 import { appendMessages, createSession, deriveTitle, listSessions, loadSession, openSession } from "../src/agent/session.ts"
+import { sessionDir } from "../src/config/paths.ts"
 
 const cwd = `/tmp/jarvis-session-test-${Math.random().toString(36).slice(2)}`
 
@@ -24,6 +27,13 @@ describe("sessions", () => {
     expect(ids).toContain(a.id)
     expect(ids[0]).toBe(b.id)
     expect(listSessions(`${cwd}-other`).map((s) => s.id)).not.toContain(a.id)
+  })
+
+  test("sessions whose files share a timestamp still list newest first", () => {
+    const dir = `${cwd}-tie`
+    const made = Array.from({ length: 20 }, () => createSession(dir).id)
+    for (const id of made) utimesSync(join(sessionDir, `${id}.jsonl`), 1, 1)
+    expect(listSessions(dir).map((s) => s.id)).toEqual(made.reverse())
   })
 
   test("--continue reuses the newest session, otherwise a fresh one is made", () => {

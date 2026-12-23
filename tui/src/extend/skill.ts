@@ -1,7 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { basename, join, relative } from "node:path"
+import { basename, join, relative, resolve, sep } from "node:path"
 import matter from "gray-matter"
-import { resourceDirs } from "../config/discover.ts"
+import { resourceDirs, within } from "../config/discover.ts"
+import { ToolError, clip, realPath } from "../tools/context.ts"
+
+const MAX_FILE = 60_000
 
 export type Skill = {
   name: string
@@ -66,4 +69,22 @@ export function skillFiles(skill: Skill, limit = 40): string[] {
   }
   walk(skill.dir)
   return files.sort()
+}
+
+/**
+ * One supporting file, read-only. Global skills live next to the secrets in the config
+ * directory, so the path is compared after resolving symlinks and must stay under the
+ * skill's own directory. Hidden files (a script's `.env`) are refused, as `skillFiles`
+ * never lists them.
+ */
+export async function readSkillFile(skill: Skill, path: string): Promise<string> {
+  const root = realPath(skill.dir)
+  const target = realPath(resolve(skill.dir, path))
+  if (!within(root, target) || relative(root, target).split(sep).some((part) => part.startsWith("."))) {
+    throw new ToolError(`not a file of skill "${skill.name}": ${path}`)
+  }
+  const file = Bun.file(target)
+  if (!(await file.exists())) throw new ToolError(`file not found in skill "${skill.name}": ${path}`)
+  // ponytail: no paging, the tail of a file over 60k is unreachable; add offset/limit like `read` if one ships.
+  return clip(await file.text(), MAX_FILE)
 }

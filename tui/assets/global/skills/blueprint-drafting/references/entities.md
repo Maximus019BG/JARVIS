@@ -50,6 +50,7 @@ written — the file and its history stay as they were.
 | `addLayer` | `layer: {name, color?, visible?, id?}` | Id defaults to `l<n>`. |
 | `setLayer` | `id`, `patch: {name?, color?, visible?}` | |
 | `setView` | `viewBox: [minX, minY, w, h]` | Resizes the sheet. |
+| `thread` | `kind: internal\|external`, `size`, `at`, `to?`, `also?`, `depth?`, `through?`, `label?`, `layer?` | A screw thread; `blueprint_thread` is the same op as a tool. Adds plain entities with ids `thread-<n>-…`. |
 
 ### Notes that will save you a re-draw
 

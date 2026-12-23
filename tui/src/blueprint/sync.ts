@@ -18,7 +18,8 @@ type DivergedResponse = {
   serverDoc: unknown
 }
 
-async function call<T>(
+/** Also used by `code/sync.ts` — same bearer token, same error shape. */
+export async function call<T>(
   credentials: Credentials,
   path: string,
   init: RequestInit & { idempotencyKey?: string } = {},
@@ -32,6 +33,8 @@ async function call<T>(
       ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
       ...rest.headers,
     },
+    // Longer than the small JSON calls: a push carries every new commit.
+    signal: rest.signal ?? AbortSignal.timeout(60_000),
   })
   const text = await response.text()
   const body: unknown = text ? JSON.parse(text) : {}

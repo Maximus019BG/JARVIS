@@ -4,6 +4,7 @@ import type { ToolContext } from "../tools/context.ts"
 import { checkDoc, formatReport } from "./check.ts"
 import { applyOps, OpSchema } from "./ops.ts"
 import { blueprintSymbolTool } from "./symbol-tool.ts"
+import { blueprintThreadTool } from "./thread-tool.ts"
 import { diffDocs, summarise } from "./diff.ts"
 import { autoView, renderBraille } from "./render-braille.ts"
 import { toSvg } from "./render-svg.ts"
@@ -135,15 +136,15 @@ export const blueprintEditTool = (ctx: ToolContext, root: string) =>
       // Stated as the method rather than as an option, because a model given the choice
       // draws wires by hand — and now genuinely does not need to, since wire geometry,
       // junction dots and label positions are all derived after every edit.
-      'For anything made of standard parts use op:"place" to drop a symbol roughly where it belongs with a `label`,',
-      'then op:"connect" with from:"R1.2" and to:"U1.5" to name the two ports you want joined.',
+      'For anything made of standard parts add an entry to `ops` whose `op` field is "place", dropping a symbol roughly where it belongs with a `label`,',
+      'then another whose `op` is "connect", with from:"R1.2" and to:"U1.5", to name the two ports you want joined.',
       "Do NOT work out wire coordinates, junction dots or label positions yourself — all three are derived for you,",
       "orthogonally, around the other parts, to the named pin, and they are re-derived whenever a part moves.",
       "Placing parts also wires the connections that are unambiguous on their own — a pin called 3V3 or GND beside a",
       "supply, a port dropped onto an existing wire, two lone components that are each other's nearest neighbour —",
       "and the reply says which; delete a wire you did not want.",
-      'op:"arrange" snaps parts to the grid and separates any that overlap, so rough placement is enough.',
-      'The `nets` list in action:"json" is the connectivity: which ports each wire actually joins.',
+      'An `ops` entry whose `op` is "arrange" snaps parts to the grid and separates any that overlap, so rough placement is enough.',
+      'The `nets` list in `blueprint_view` format:"json" is the connectivity: which ports each wire actually joins.',
       "Returns a braille rendering of the result, so check it and fix what looks wrong.",
       "Batch a whole figure into one call rather than one op per call.",
     ].join(" "),
@@ -274,7 +275,8 @@ export const blueprintCheckTool = (_ctx: ToolContext, root: string) =>
       "Review a blueprint against domain rules and report what is wrong: geometry problems in any drawing,",
       "and — where entities carry `REF | key=value` annotations on conventionally named layers —",
       "cable sizing and voltage drop against IEC 60364, door widths and stair geometry against EN,",
-      "and power budgets, bus voltages and pin clashes for IoT wiring.",
+      "and power budgets, bus voltages and pin clashes for IoT wiring, where it also follows the wires and reports",
+      "shorts, mixed voltages, swapped SDA/SCL, TX to TX and missing grounds.",
       "Anything it cannot read is listed as NOT CHECKED rather than passed. Run it before calling a drawing finished.",
     ].join(" "),
     inputSchema: z.object({
@@ -297,6 +299,7 @@ export function blueprintTools(ctx: ToolContext, root: string) {
     blueprint_edit: blueprintEditTool(ctx, root),
     blueprint_view: blueprintViewTool(ctx, root),
     blueprint_symbol: blueprintSymbolTool(ctx, root),
+    blueprint_thread: blueprintThreadTool(ctx, root),
     blueprint_check: blueprintCheckTool(ctx, root),
     blueprint_sync: blueprintSyncTool(ctx, root),
   }

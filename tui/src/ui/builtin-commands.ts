@@ -1,9 +1,21 @@
+import { resolve } from "node:path"
 import { blueprintCommand } from "./blueprint-command.ts"
+import { defaultTrustTarget, trust, trustedDirs } from "../config/discover.ts"
+import { errorMessage, parseEffort, type Effort } from "../agent/agent.ts"
+import { readCredentials, type Credentials } from "../blueprint/credentials.ts"
+import { showDevice, unpair } from "../cli/pair.ts"
+import { configReport } from "../cli/config-report.ts"
+import { initReport } from "../cli/init.ts"
+import { downloadWakeModels } from "../voice/wake-models.ts"
+import { forgetItem, listItems, type Taught } from "../pi/items-client.ts"
+import { codeCommand } from "./code-command.ts"
 import { blueprintRoot, listBlueprints } from "../blueprint/store.ts"
 import type { Config } from "../config/config.ts"
 import { describe, type Keymap } from "../config/keybinds.ts"
 import { panelBody, type PanelContent } from "./components/panel.tsx"
+import type { VisionMode } from "./components/vision-view.tsx"
 import { providerCommand } from "./provider-command.ts"
+import { runSpeak } from "./speak-command.ts"
 import { statsCommand } from "./stats-command.ts"
 import { tutorialContent } from "./tutorial.ts"
 import { expand, type Command } from "../extend/command.ts"
@@ -36,6 +48,7 @@ export const KEY_HELP: [keyof Keymap, string][] = [
   ["toggleReasoning", "expand thinking"],
   ["blueprintView", "blueprint pane / fullscreen"],
   ["voice", "talk instead of typing"],
+  ["gestures", "hand gestures on / off"],
 ]
 
 export function help(keymap: Keymap): string {
@@ -69,6 +82,43 @@ function extensionReport(extensions: Extensions): string {
   ].join("\n")
 }
 
+/**
+ * `/items`, `/forget <name>`, and bare `/forget`, which lists the items to pick from. Over the
+ * network, so the answer arrives as a note.
+ */
+function itemsCommand(
+  command: "items" | "forget",
+  name: string,
+  note: (text: string, level?: "info" | "error") => void,
+  openForget: CommandDeps["openForget"],
+): void {
+  let credentials
+  try {
+    credentials = readCredentials()
+  } catch (error) {
+    return note(errorMessage(error), "error")
+  }
+  if (!credentials) return note("pair first (/pair) — items are taught and found on your cloud", "error")
+  if (command === "forget" && !name) {
+    const paired = credentials
+    void listItems(paired).then(
+      (items) => (items.length > 0 ? openForget(paired, items) : note("no items taught yet — /learn <name>")),
+      (error: unknown) => note(errorMessage(error), "error"),
+    )
+    return
+  }
+  const answer =
+    command === "items"
+      ? listItems(credentials).then((items) =>
+          items.length > 0 ? items.map((item) => `${item.name}  ${item.samples} shots`).join("\n") : "no items taught yet — /learn <name>",
+        )
+      : forgetItem(credentials, name).then((gone) => (gone ? `forgot ${name}` : `nothing called "${name}" has been taught — /items lists them`))
+  void answer.then(
+    (text) => note(text),
+    (error: unknown) => note(errorMessage(error), "error"),
+  )
+}
+
 export type CommandDeps = {
   turn: Turn
   keymap: Keymap
@@ -85,6 +135,10 @@ export type CommandDeps = {
   openSetup: (presetID?: string) => void
   /** Opens the pairing flow, or this device's pairing when it already has one. */
   openPair: () => void
+  /** Opens the provider flow set to add something that can speak. */
+  openSpeakSetup: () => void
+  /** Opens the provider flow set to add something that can transcribe. */
+  openVoiceSetup: () => void
   /**
    * Re-reads the config after a command wrote to it. Returns false if the result did not parse,
    * in which case the running session keeps the config it had.
@@ -92,6 +146,17 @@ export type CommandDeps = {
   reload: (changed?: string) => boolean
   /** Runs a connection test and shows the result. Async, so the caller owns the await. */
   testProvider: (id: string) => void
+  /** Opens the picker that forgets taught items, several at once. */
+  openForget: (credentials: Credentials, items: Taught[]) => void
+  /** Opens the camera overlay to teach or find an item. */
+  openVision: (mode: VisionMode, options?: { camera?: boolean }) => void
+  /** Turns hand gestures on or off; `undefined` flips them. */
+  setGestures: (on?: boolean) => void
+  /** Opens a blueprint in the fullscreen editor, creating it if it does not exist. */
+  openBlueprint: (name: string) => void
+  /** `/effort`: the session's reasoning effort; undefined is the provider's default. */
+  effort?: Effort
+  setEffort: (effort: Effort | undefined) => void
   quit: () => void
 }
 
@@ -134,6 +199,19 @@ export function runCommand(command: Command, args: string, deps: CommandDeps): v
       return turn.history("redo")
     case "theme":
       return openPicker("theme")
+    case "effort": {
+      if (!args.trim()) return openPicker("effort")
+      const level = parseEffort(args)
+      if (level === undefined) {
+        return turn.note(`unknown effort "${args.trim()}" — /effort none|minimal|low|medium|high|max|default`, "error")
+      }
+      deps.setEffort(level ?? undefined)
+      return turn.note(
+        level
+          ? `reasoning effort ${level} for this session — only reasoning models get it (catalog, or reasoning: true in jarvis.jsonc)`
+          : "reasoning effort back to the provider default",
+      )
+    }
     case "mcp":
       return turn.note(mcpReport(mcp))
     case "provider": {
@@ -154,16 +232,85 @@ export function runCommand(command: Command, args: string, deps: CommandDeps): v
     case "pair":
       return openPair()
     case "blueprint":
-      // Bare `/blueprint` picks one rather than printing names to retype. An empty store
+      // `/blueprint <name>` opens the editor, creating the sheet if it is new — the way to draw
+      // (by keys or by hand) without asking the agent first. Bare, it picks one; an empty store
       // still gets the panel — the picker's "no matches" would lose the how-to-make-one hint.
-      if (!args.trim() && listBlueprints(blueprintRoot(config)).length > 0) return openPicker("blueprint")
-      return openPanel(blueprintCommand(args, { config, width: panelBody(width) }))
+      if (args.trim()) return deps.openBlueprint(args.trim().split(/\s+/)[0]!)
+      if (listBlueprints(blueprintRoot(config)).length > 0) return openPicker("blueprint")
+      return openPanel(blueprintCommand(blueprintRoot(config)))
+    case "code":
+      return codeCommand(args, cwd, (text, level) => turn.note(text, level))
     case "stats":
       return openPanel(statsCommand(args, { width: panelBody(width) }))
+    case "voice":
+      return deps.openVoiceSetup()
+    case "speak":
+      return runSpeak(args, {
+        config,
+        note: (text, level) => turn.note(text, level),
+        openSetup: deps.openSpeakSetup,
+        reload: () => reload(),
+      })
+    case "learn":
+    case "learn-cam": {
+      const name = args.trim()
+      if (!name) return turn.note("usage: /learn <name> — e.g. /learn mug, then hold it up to the camera", "error")
+      return deps.openVision({ kind: "learn", name }, { camera: command.name === "learn-cam" })
+    }
+    case "find":
+    case "find-cam":
+      return deps.openVision({ kind: "find", item: args.trim() || undefined }, { camera: command.name === "find-cam" })
+    case "calibrate":
+      return deps.openVision({ kind: "calibrate" })
+    case "items":
+    case "forget":
+      return itemsCommand(command.name, args.trim(), (text, level) => turn.note(text, level), deps.openForget)
+    case "gestures": {
+      const arg = args.trim().toLowerCase()
+      return deps.setGestures(arg === "on" ? true : arg === "off" ? false : undefined)
+    }
     case "tutorial":
       return openPanel(tutorialContent(keymap, KEY_HELP, panelBody(width)))
     case "extensions":
       return turn.note(extensionReport(extensions))
+    case "trust": {
+      const arg = args.trim()
+      if (arg === "list" || arg === "--list") return turn.note(trustedDirs().join("\n") || "nothing trusted yet")
+      const dir = trust(arg ? resolve(cwd, arg) : defaultTrustTarget(cwd))
+      // MCP servers, extensions and the command list load once at startup; only the config reloads live.
+      reload()
+      return turn.note(
+        `trusted ${dir} — jarvis.jsonc reloaded; restart jarvis for its mcp servers and .jarvis/ plugins, tools and commands`,
+      )
+    }
+    case "device":
+      return turn.note(showDevice())
+    case "unpair": {
+      const yes = ["yes", "-y", "--yes"].includes(args.trim().toLowerCase())
+      return turn.note(unpair({ yes, confirmWith: "/unpair yes" }))
+    }
+    case "config":
+      void configReport(config, cwd).then(
+        ({ text, errors }) => turn.note([text, ...errors.map((error) => `warning: ${error}`)].join("\n")),
+        (error: unknown) => turn.note(errorMessage(error), "error"),
+      )
+      return
+    case "init": {
+      try {
+        // New agents, commands and tools load at startup, like after /trust.
+        return turn.note(`${initReport(cwd)}\nrestart jarvis to load what .jarvis/ now holds.`)
+      } catch (error) {
+        return turn.note(errorMessage(error), "error")
+      }
+    }
+    case "wake-models": {
+      const phrase = args.trim() || config.voice?.wake?.phrase || "hey_jarvis"
+      turn.note(`fetching wake-word models for "${phrase}"…`)
+      void downloadWakeModels(phrase, (line, level) => turn.note(line, level)).catch((error: unknown) =>
+        turn.note(errorMessage(error), "error"),
+      )
+      return
+    }
     case "exit":
       return quit()
     default:

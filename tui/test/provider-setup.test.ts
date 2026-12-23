@@ -19,6 +19,7 @@ import {
   validate,
   type Setup,
   type SetupCtx,
+  type SetupKind,
 } from "../src/ui/provider-setup.ts"
 
 const ctx: SetupCtx = { existing: [], paired: true }
@@ -27,7 +28,7 @@ const ctx: SetupCtx = { existing: [], paired: true }
 function walk(
   answers: (string | string[])[],
   context: SetupCtx = ctx,
-  options?: { voice?: boolean },
+  options?: { kind?: SetupKind },
 ): { steps: string[]; setup: Setup } {
   let setup = beginSetup(context, options)
   const steps = [setup.step as string]
@@ -78,7 +79,7 @@ describe("step sequence", () => {
   // This is the "happy path is a few keypresses" claim, made assertable. If a preset starts
   // asking a question it used to answer for the reader, one of these fails.
   test("anthropic asks for a name, a key and models — nothing else", () => {
-    const { steps } = walk(["anthropic", "anthropic", "sk-ant-123", ["claude-sonnet-4-5"]])
+    const { steps } = walk(["anthropic", "anthropic", "sk-ant-123", ["claude-sonnet-5-5"]])
     expect(steps).toEqual(["preset", "id", "key", "models", "test"])
   })
 
@@ -187,14 +188,14 @@ describe("draftEntry and planWrites", () => {
   const drafted = (answers: (string | string[])[]) => walk(answers).setup.draft
 
   test("a stored key becomes a reference, and the literal is nowhere in the entry", () => {
-    const draft = drafted(["anthropic", "anthropic", "sk-ant-secret", ["claude-sonnet-4-5"]])
+    const draft = drafted(["anthropic", "anthropic", "sk-ant-secret", ["claude-sonnet-5-5"]])
     const { entry } = draftEntry(draft)
     expect(entry.options.apiKey).toBe("{secret:anthropic-api-key}")
     expect(JSON.stringify(entry)).not.toContain("sk-ant-secret")
   })
 
   test("the secret write comes before the config write", () => {
-    const writes = planWrites(drafted(["anthropic", "anthropic", "sk-1", ["claude-sonnet-4-5"]]), {
+    const writes = planWrites(drafted(["anthropic", "anthropic", "sk-1", ["claude-sonnet-5-5"]]), {
       setDefaultModel: false,
     })
     expect(writes.map((write) => write.kind)).toEqual(["secret", "config"])
@@ -286,21 +287,21 @@ describe("presets and model choices", () => {
   test("a preset default survives an endpoint that does not list it", () => {
     const draft = walk(["anthropic", "anthropic", "sk-1"]).setup.draft
     const rows = modelChoices(draft, { ...ctx, discovered: [{ value: "claude-3-haiku", label: "claude-3-haiku" }] })
-    expect(rows.map((row) => row.value)).toContain("claude-sonnet-4-5")
+    expect(rows.map((row) => row.value)).toContain("claude-sonnet-5-5")
     expect(rows.map((row) => row.value)).toContain("claude-3-haiku")
   })
 })
 
 describe("voice setup", () => {
   test("the flow is two questions: which provider, and the key", () => {
-    const { steps } = walk(["groq-voice", "gsk-secret"], ctx, { voice: true })
+    const { steps } = walk(["groq-voice", "gsk-secret"], ctx, { kind: "transcribe" })
     // No id, no model list, and no check step — a whisper model cannot answer the round-trip
     // the check sends, and the preset already names the only model there is.
     expect(steps).toEqual(["preset", "key", "done"])
   })
 
   test("it writes voice.model and leaves the chat default alone", () => {
-    const { setup } = walk(["groq-voice", "gsk-secret"], ctx, { voice: true })
+    const { setup } = walk(["groq-voice", "gsk-secret"], ctx, { kind: "transcribe" })
     const writes = planWrites(setup.draft, { setDefaultModel: true })
     expect(writes).toEqual([
       { kind: "secret", name: "groq-voice-api-key", value: "gsk-secret" },
@@ -313,7 +314,7 @@ describe("voice setup", () => {
   test("it goes through the one package that can transcribe, and hides the key", () => {
     // @ai-sdk/openai-compatible exposes no transcription model, so the Groq chat preset's
     // package would resolve to a provider that cannot do this at all.
-    const { entry } = draftEntry(walk(["groq-voice", "gsk-secret"], ctx, { voice: true }).setup.draft)
+    const { entry } = draftEntry(walk(["groq-voice", "gsk-secret"], ctx, { kind: "transcribe" }).setup.draft)
     expect(entry.npm).toBe("@ai-sdk/openai")
     expect(entry.options.baseURL).toBe("https://api.groq.com/openai/v1")
     expect(entry.options.apiKey).toBe("{secret:groq-voice-api-key}")
@@ -321,8 +322,22 @@ describe("voice setup", () => {
     expect(checkEntry(entry).ok).toBe(true)
   })
 
-  test("only the transcription providers are offered", () => {
-    const spec = stepSpec(beginSetup(ctx, { voice: true }), ctx)
-    expect(spec.choices?.map((choice) => choice.value)).toEqual(["groq-voice", "openai-voice"])
+  test("only the transcription providers are offered, hosted first once paired", () => {
+    const offered = (paired: boolean) =>
+      stepSpec(beginSetup({ ...ctx, paired }, { kind: "transcribe" }), { ...ctx, paired }).choices?.map((c) => c.value)
+    expect(offered(true)).toEqual(["jarvis-voice", "groq-voice", "openai-voice"])
+    expect(offered(false)).toEqual(["groq-voice", "openai-voice"])
+  })
+
+  test("hosted voice asks nothing, keeps its id, and writes no key", () => {
+    // `jarvis-voice` is already in the config at runtime (injected with the token), and a
+    // renamed `jarvis-voice-2` would be an entry nothing ever gives a token to.
+    const taken = { existing: ["jarvis-voice"], paired: true }
+    const { steps, setup } = walk(["jarvis-voice"], taken, { kind: "transcribe" })
+    expect(steps).toEqual(["preset", "done"])
+    const writes = planWrites(setup.draft, { setDefaultModel: true })
+    expect(writes).toContainEqual({ kind: "config", path: ["voice", "model"], value: "jarvis-voice/whisper-large-v3-turbo" })
+    expect(writes.some((write) => write.kind === "secret")).toBe(false)
+    expect(draftEntry(setup.draft).entry.options.apiKey).toBeUndefined()
   })
 })

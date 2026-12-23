@@ -15,7 +15,7 @@
  * flexible and would quietly leave the t3-env guarantee behind. Adding a fourth key means one
  * edit here, one in env.js and one in keys.ts.
  */
-export type GatewayKeyName = "GATEWAY_KEY_A" | "GATEWAY_KEY_B" | "GATEWAY_KEY_C";
+export type GatewayKeyName = "GATEWAY_KEY_A" | "GATEWAY_KEY_B" | "GATEWAY_KEY_C" | "GATEWAY_KEY_D";
 
 export type Upstream = {
   /** Stable slug. Lands in gateway_usage.upstream_name and in the x-gateway-upstream header. */
@@ -61,13 +61,27 @@ export const UPSTREAMS: readonly Upstream[] = [
     name: "anthropic",
     baseUrl: "https://api.anthropic.com/v1",
     keyName: "GATEWAY_KEY_B",
-    models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"],
+    models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
     prefixes: ["claude-"],
     priority: 10,
-    cost: { input: 3, output: 15 },
+    // One price per upstream, so this is Opus 5.5's, the dearest listed: Sonnet and Haiku
+    // requests are metered on the high side rather than the low one.
+    cost: { input: 4, output: 20 },
     timeoutMs: 120_000,
     headers: { "anthropic-version": "2023-06-01" },
     enabled: false,
+  },
+  {
+    // Free tier, OpenAI-shaped, and the key is already here for voice (AUDIO.transcribe). The
+    // 3D blueprint agent runs on it (`jarvis-free`), so it costs the owner nothing by default.
+    name: "groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    keyName: "GATEWAY_KEY_D",
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"],
+    prefixes: [],
+    priority: 20,
+    timeoutMs: 120_000,
+    enabled: true,
   },
   {
     // Last resort for anything the two above do not claim, and the natural fallback when one of
@@ -89,7 +103,9 @@ export const UPSTREAMS: readonly Upstream[] = [
  */
 export const ALIASES: Readonly<Record<string, string>> = {
   "jarvis-default": "gpt-4.1-mini",
-  "jarvis-max": "claude-sonnet-4-5",
+  "jarvis-max": "claude-opus-5-5",
+  /** A model that costs nothing on Groq's free tier. Used by the 3D blueprint agent. */
+  "jarvis-free": "openai/gpt-oss-120b",
 };
 
 /**
@@ -105,4 +121,44 @@ export const LIMITS = {
   maxAttempts: 3,
   /** Shared wall clock, so a three-upstream chain of timeouts cannot add up. */
   totalDeadlineMs: 240_000,
+} as const;
+
+/**
+ * Voice: speech-to-text and text-to-speech for the TUI, on the owner's keys.
+ *
+ * One upstream per direction, not a routing table: audio endpoints are not interchangeable the
+ * way chat ones are, and a fallback chain that re-uploads 10 MB of wav is not worth building
+ * until it is needed. Both hosts are OpenAI-shaped, so moving either is a `baseUrl` + `keyName`
+ * + `models` edit.
+ */
+export const AUDIO = {
+  transcribe: {
+    name: "groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    keyName: "GATEWAY_KEY_D" satisfies GatewayKeyName,
+    models: ["whisper-large-v3-turbo", "whisper-large-v3"],
+    /** Estimate for metering; rows are written `estimated`. The pricier of the two models. */
+    usdPerMinute: 0.00185,
+  },
+  speech: {
+    name: "groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    keyName: "GATEWAY_KEY_D" satisfies GatewayKeyName,
+    models: ["canopylabs/orpheus-v1-english"],
+    /**
+     * Orpheus's voices. OpenAI SDKs send "alloy" when none is set, which Orpheus would reject,
+     * so anything not listed here is swapped for `defaultVoice`.
+     */
+    voices: ["autumn", "diana", "hannah", "austin", "daniel", "troy"],
+    defaultVoice: "troy",
+    /** Orpheus answers in wav; the TUI sniffs the bytes, so asking for mp3 would only fail. */
+    responseFormat: "wav",
+    /** Estimate for metering; rows are written `estimated`. Deliberately on the high side. */
+    usdPerMillionChars: 50,
+  },
+  /** Matches nginx's client_max_body_size, so nothing larger ever reaches us anyway. */
+  maxAudioBytes: 10 * 1024 * 1024,
+  /** Ceiling for one /audio/speech call. The TUI sends a sentence at a time. */
+  maxSpeechChars: 4096,
+  timeoutMs: 60_000,
 } as const;

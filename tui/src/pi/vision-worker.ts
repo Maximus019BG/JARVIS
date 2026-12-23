@@ -7,23 +7,13 @@
  * under Bun on arm64 — which is the single biggest unknown in this pipeline.
  *
  * Frames come from an external binary in both cases: `rpicam-vid` on a Pi, `ffmpeg` on
- * anything else. Neither is our code, both are already installed on their platform, and
- * both hand us raw RGB on stdout.
+ * anything else (macOS, Windows, Linux webcams). Neither is our code, and both hand us raw
+ * frames on stdout.
  */
-import {
-  assertAnchorCount,
-  clampRoi,
-  cropToTensor,
-  decodeDetections,
-  generateAnchors,
-  landmarksToCamera,
-  nms,
-  PALM_ANCHORS,
-  roiFromPalm,
-  type Box,
-  type Roi,
-} from "./detect.ts"
-import { modelPaths } from "./models.ts"
+import type { Roi, TrailPoint } from "./detect.ts"
+import { fetchFfmpeg, ffmpegBinary } from "./ffmpeg.ts"
+import { gesturePaths, modelPaths } from "./models.ts"
+import { createTracker, type GestureLabels, type Ort } from "./track.ts"
 
 type Args = { width: number; height: number; fps: number; source: string }
 
@@ -45,11 +35,60 @@ const die = (message: string): never => {
 }
 
 /**
- * The camera command. `rpicam-vid` is the Raspberry Pi stack's own tool; `ffmpeg` covers a
- * laptop webcam so the whole pipeline is developable without a Pi. Both are asked for
- * packed RGB24 so no colour conversion happens in TypeScript.
+ * Camera names in `ffmpeg -list_devices true -f dshow -i dummy` output, video only. ffmpeg 5+
+ * tags each line `(video)`; older builds list them under a "DirectShow video devices" header,
+ * each followed by an "Alternative name" line that is not a name anyone would pick.
  */
-function cameraCommand(args: Args): string[] {
+export function parseDshowCameras(listing: string): string[] {
+  const tagged = [...listing.matchAll(/"([^"]+)"\s+\(video\)/g)].map((match) => match[1]!)
+  if (tagged.length > 0) return tagged
+  const section = listing.split(/DirectShow audio devices/i)[0]?.split(/DirectShow video devices/i)[1] ?? ""
+  return [...section.matchAll(/\]\s+"([^"]+)"/g)].map((match) => match[1]!)
+}
+
+/** The first DirectShow camera, by name: the only way ffmpeg addresses a camera on Windows. */
+function dshowCamera(ffmpeg = ffmpegBinary() ?? "ffmpeg"): string | undefined {
+  try {
+    const listed = Bun.spawnSync([ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"], {
+      stdout: "ignore",
+      stderr: "pipe",
+    })
+    return parseDshowCameras(listed.stderr.toString())[0]
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * ffmpeg's input for this OS's camera API: AVFoundation, DirectShow or Video4Linux. No frame
+ * rate on Windows, where DirectShow refuses any rate the camera does not offer exactly.
+ */
+export function ffmpegInput(
+  fps: number,
+  platform: string = process.platform,
+  windowsCamera: () => string | undefined = dshowCamera,
+): string[] {
+  // nv12 named outright: ffmpeg 6 asks AVFoundation for yuv420p, which a FaceTime camera
+  // refuses, and ffmpeg then spins without ever delivering a frame or exiting.
+  if (platform === "darwin") return ["-f", "avfoundation", "-pixel_format", "nv12", "-framerate", String(fps), "-i", "0"]
+  if (platform === "win32") return ["-f", "dshow", "-i", `video=${windowsCamera() ?? "no camera found"}`]
+  return ["-f", "v4l2", "-framerate", String(fps), "-i", "/dev/video0"]
+}
+
+/**
+ * Crops the camera's picture to the requested aspect, then scales: a 16:9 webcam stretched
+ * to 4:3 squashes every hand by a quarter, and both the landmark and gesture models read
+ * shape. Commas inside `min()` are escaped because they also separate filters.
+ */
+export const fitFilter = (width: number, height: number): string =>
+  `crop=min(iw\\,ih*${width}/${height}):min(ih\\,iw*${height}/${width}),scale=${width}:${height}`
+
+/**
+ * The camera command for this worker. `rpicam-vid` is the Raspberry Pi stack's own tool;
+ * `ffmpeg` covers a laptop webcam so the whole pipeline is developable without a Pi. Both are
+ * asked for raw frames so no colour conversion happens in TypeScript beyond rpicam's YUV.
+ */
+export function cameraCommand(args: Args): string[] {
   if (args.source === "rpicam") {
     return [
       "rpicam-vid",
@@ -63,18 +102,12 @@ function cameraCommand(args: Args): string[] {
       "--output", "-",
     ]
   }
-  const input =
-    process.platform === "darwin"
-      ? ["-f", "avfoundation", "-framerate", String(args.fps), "-i", "0"]
-      : ["-f", "v4l2", "-framerate", String(args.fps), "-i", "/dev/video0"]
   return [
-    "ffmpeg",
+    ffmpegBinary() ?? "ffmpeg",
     "-hide_banner",
     "-loglevel", "error",
-    ...input,
-    "-vf", `scale=${args.width}:${args.height}`,
-    "-pix_fmt", "rgb24",
-    "-f", "rawvideo",
+    ...ffmpegInput(args.fps),
+    "-fps_mode", "passthrough", "-vf", fitFilter(args.width, args.height), "-pix_fmt", "rgb24", "-f", "rawvideo",
     "-",
   ]
 }
@@ -158,23 +191,22 @@ async function main() {
     }
   }
 
-  const palm = await ort.InferenceSession.create(models.palm)
-  const landmark = await ort.InferenceSession.create(models.landmark)
-  const anchors = generateAnchors(PALM_ANCHORS)
-
-  const PALM_INPUT = PALM_ANCHORS.inputSize
-  const LANDMARK_INPUT = 224
-
-  const palmBuffer = new Float32Array(3 * PALM_INPUT * PALM_INPUT)
-  const landmarkBuffer = new Float32Array(3 * LANDMARK_INPUT * LANDMARK_INPUT)
+  const gesture = (await Bun.file(gesturePaths.model).exists())
+    ? { path: gesturePaths.model, labels: (await Bun.file(gesturePaths.labels).json()) as GestureLabels }
+    : undefined
+  const tracker = await createTracker(ort as unknown as Ort, models, gesture)
   const rgb = new Uint8Array(args.width * args.height * 3)
 
   const yuv = args.source === "rpicam"
+  if (!yuv && !ffmpegBinary()) {
+    process.stderr.write("no ffmpeg on PATH — fetching one (once)…\n")
+    await fetchFfmpeg()
+  }
   const child = Bun.spawn(cameraCommand(args), { stdout: "pipe", stderr: "inherit" })
   emit({ ready: true, camera: { ...camera, fps: args.fps } })
 
-  let checked = false
-  let roi: Roi | undefined
+  let rois: Roi[] | undefined
+  let trail: TrailPoint[] | undefined
   let sinceDetect = 0
   const started = performance.now()
 
@@ -184,59 +216,12 @@ async function main() {
 
     // Detect only when the hand is lost or every half second: the landmark model tracks
     // fine on its own, and re-detecting every frame is what makes this too slow for a Pi.
-    const needDetect = roi === undefined || sinceDetect >= Math.max(1, Math.round(args.fps / 2))
-    if (needDetect) {
-      sinceDetect = 0
-      cropToTensor(frame, camera, { x: 0, y: 0, w: args.width, h: args.height }, PALM_INPUT, palmBuffer)
-      const output = await palm.run({
-        [palm.inputNames[0]!]: new ort.Tensor("float32", palmBuffer, [1, 3, PALM_INPUT, PALM_INPUT]),
-      })
-      const tensors = palm.outputNames.map((name) => output[name]!)
-      // Scores are the single-channel output; regressors are the wider one.
-      const [scoresTensor, boxesTensor] =
-        (tensors[0]!.dims.at(-1) ?? 1) === 1 ? [tensors[0]!, tensors[1]!] : [tensors[1]!, tensors[0]!]
-
-      const scores = scoresTensor.data as Float32Array
-      if (!checked) {
-        assertAnchorCount(scores.length, anchors)
-        checked = true
-      }
-      const found: Box[] = nms(
-        decodeDetections(boxesTensor.data as Float32Array, scores, anchors, {
-          inputSize: PALM_INPUT,
-          threshold: 0.5,
-        }),
-        0.3,
-        2,
-      )
-      roi = found[0] ? clampRoi(roiFromPalm(found[0], camera), camera) : undefined
-    } else {
-      sinceDetect += 1
-    }
-
-    if (!roi) {
-      emit({ t, hands: [] })
-      continue
-    }
-
-    cropToTensor(frame, camera, roi, LANDMARK_INPUT, landmarkBuffer)
-    const output = await landmark.run({
-      [landmark.inputNames[0]!]: new ort.Tensor("float32", landmarkBuffer, [1, 3, LANDMARK_INPUT, LANDMARK_INPUT]),
-    })
-    // The landmark model emits a 63-value tensor plus a presence score; pick them by size
-    // rather than by name, since the exported names differ between conversions.
-    const outputs = landmark.outputNames.map((name) => output[name]!)
-    const coords = outputs.find((tensor) => tensor.data.length >= 63)
-    const presence = outputs.find((tensor) => tensor.data.length === 1)
-    if (!coords) die("the landmark model produced no coordinate tensor")
-
-    const score = presence ? Math.min(1, Math.max(0, (presence.data as Float32Array)[0] ?? 1)) : 1
-    const landmarks = landmarksToCamera(coords!.data as Float32Array, roi, { inputSize: LANDMARK_INPUT })
-
-    // A confident hand keeps its ROI for the next frame; a lost one forces a re-detect.
-    if (score < 0.5) roi = undefined
-
-    emit({ t, hands: score >= 0.5 ? [{ score, landmarks }] : [] })
+    const detect = !rois?.length || sinceDetect >= Math.max(1, Math.round(args.fps / 2))
+    sinceDetect = detect ? 0 : sinceDetect + 1
+    const result = await tracker.step(frame, camera, { rois, detect, trail })
+    rois = result.rois
+    trail = result.trail
+    emit({ t, hands: result.hands, motion: result.motion })
   }
 }
 

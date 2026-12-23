@@ -13,7 +13,7 @@ export const env = createEnv({
       .default("development"),
     BETTER_AUTH_SECRET: z.string().min(32).max(248),
     BETTER_AUTH_ORGANIZATION_LIMIT: z.coerce.number().default(5),
-    BETTER_AUTH_URL: z.string().url().default("http://www.jarvisweb.cloud"),
+    BETTER_AUTH_URL: z.string().url().default("https://www.jarvisweb.cloud"),
     BETTER_AUTH_RESET_PASSWORD_EXPIRES_IN: z
       .string()
       .transform((val) => {
@@ -60,6 +60,7 @@ export const env = createEnv({
     GATEWAY_KEY_A: z.string().min(8).optional(),
     GATEWAY_KEY_B: z.string().min(8).optional(),
     GATEWAY_KEY_C: z.string().min(8).optional(),
+    GATEWAY_KEY_D: z.string().min(8).optional(),
   },
 
   /**
@@ -68,7 +69,7 @@ export const env = createEnv({
    * `NEXT_PUBLIC_`.
    */
   client: {
-    NEXT_PUBLIC_BASE_URL: z.string().url().default("http://www.jarvisweb.cloud"),
+    NEXT_PUBLIC_BASE_URL: z.string().url().default("https://www.jarvisweb.cloud"),
     // NEXT_PUBLIC_CLIENTVAR: z.string(),
   },
 
@@ -97,6 +98,7 @@ export const env = createEnv({
     GATEWAY_KEY_A: process.env.GATEWAY_KEY_A,
     GATEWAY_KEY_B: process.env.GATEWAY_KEY_B,
     GATEWAY_KEY_C: process.env.GATEWAY_KEY_C,
+    GATEWAY_KEY_D: process.env.GATEWAY_KEY_D,
     // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
   },
   /**

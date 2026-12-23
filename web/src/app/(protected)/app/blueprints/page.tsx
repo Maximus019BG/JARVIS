@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertCircle } from "lucide-react";
@@ -16,7 +16,6 @@ import {
   PaginationPrevious,
 } from "~/components/ui/pagination";
 
-import { BlueprintCard } from "~/components/blueprints/blueprint-card";
 import { BlueprintCreateDialog } from "~/components/blueprints/blueprint-create-dialog";
 import { BlueprintFiltersComponent } from "~/components/blueprints/blueprint-filters";
 import { BlueprintDetailModal } from "~/components/blueprints/blueprint-detail-modal";
@@ -26,23 +25,36 @@ import { BlueprintStats } from "~/components/blueprints/blueprint-stats";
 import { BlueprintsGrid } from "~/components/blueprints/blueprint-grid";
 
 import {
+  applyBlueprintFilters,
   blueprintsApi,
+  hasActiveBlueprintFilters,
   type Blueprint,
   type BlueprintFilters,
 } from "~/lib/api/blueprints";
+import { typeToConfirm } from "~/lib/type-to-confirm-store";
 import { useActiveWorkstation } from "~/lib/workstation-hooks";
+
+const PAGE_SIZE = 12;
 
 export default function BlueprintsPage() {
   const router = useRouter();
   const { data: activeWorkstation } = useActiveWorkstation();
 
+  const workstationId = activeWorkstation?.id;
+
   // State management
-  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Refresh/delete/clone bump this; with the workstation it names the list we want.
+  const [reloadCount, setReloadCount] = useState(0);
+  const requestKey = `${workstationId}:${reloadCount}`;
+  const [result, setResult] = useState<{
+    key: string;
+    blueprints: Blueprint[];
+    error: string | null;
+  } | null>(null);
+  // Loading until the result in hand answers the current request.
+  const loading = result?.key !== requestKey;
+  const error = loading ? null : (result?.error ?? null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [selectedBlueprint, setSelectedBlueprint] = useState<Blueprint | null>(
     null,
   );
@@ -58,80 +70,58 @@ export default function BlueprintsPage() {
   // Filter state
   const [filters, setFilters] = useState<BlueprintFilters>({
     search: "",
-    tags: [],
     sortBy: "createdAt",
     sortOrder: "desc",
   });
 
-  // Mock data for filters (in real app, fetch from API)
-  const availableTags = [
-    "automation",
-    "workflow",
-    "data-processing",
-    "ml",
-    "analytics",
-    "testing",
-  ];
-  const availableAuthors = [
-    { id: "1", name: "John Doe" },
-    { id: "2", name: "Jane Smith" },
-    { id: "3", name: "Mike Johnson" },
-  ];
-  const availableWorkstations = [
-    { id: "1", name: "Development Station" },
-    { id: "2", name: "Production Station" },
-    { id: "3", name: "Testing Station" },
-  ];
-
-  // No client-side mock generator in use anymore
+  const filtered = useMemo(
+    () => applyBlueprintFilters(result?.blueprints ?? [], filters),
+    [result, filters],
+  );
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  // Clamped so deleting the last card on the last page doesn't strand the user on an empty page.
+  const page = Math.min(currentPage, totalPages);
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   // Load stats
-  const loadStats = React.useCallback(async () => {
-    try {
-      const statsData = await blueprintsApi.getBlueprintStats();
-      setStats(statsData);
-    } catch (error) {
-      console.error("Error loading blueprint stats:", error);
-      // Don't show error toast for stats, just silently fail
-    }
-  }, []);
+  const loadStats = React.useCallback(
+    () =>
+      blueprintsApi.getBlueprintStats().then(
+        (statsData) => setStats(statsData),
+        (error: unknown) => {
+          console.error("Error loading blueprint stats:", error);
+          // Don't show error toast for stats, just silently fail
+        },
+      ),
+    [],
+  );
 
-  // Load blueprints
-  const loadBlueprints = React.useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (!activeWorkstation?.id) {
-        setBlueprints([]);
-        setTotalPages(1);
-        setTotalCount(0);
-        setLoading(false);
-        return;
-      }
-
-      const response = await blueprintsApi.getBlueprints(
-        activeWorkstation.id,
-        currentPage,
-        12,
-        filters,
-        true,
-      );
-      setBlueprints(response.blueprints);
-      setTotalPages(response.totalPages);
-      setTotalCount(response.total);
-    } catch (error) {
-      console.error("Error loading blueprints:", error);
-      setError("Failed to load blueprints. Please try again.");
-      toast.error("Failed to load blueprints");
-    } finally {
-      setLoading(false);
-    }
-  }, [activeWorkstation?.id, currentPage, filters]);
+  const loadBlueprints = () => setReloadCount((n) => n + 1);
 
   // Effects
   useEffect(() => {
-    void loadBlueprints();
-  }, [loadBlueprints]);
+    if (!workstationId) return;
+    let live = true;
+    blueprintsApi.listBlueprints(workstationId).then(
+      (rows) => {
+        if (live) setResult({ key: requestKey, blueprints: rows, error: null });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        console.error("Error loading blueprints:", error);
+        toast.error("Failed to load blueprints");
+        setResult((prev) => ({
+          key: requestKey,
+          blueprints: prev?.blueprints ?? [],
+          error: "Failed to load blueprints. Please try again.",
+        }));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [workstationId, requestKey]);
 
   useEffect(() => {
     void loadStats();
@@ -158,15 +148,32 @@ export default function BlueprintsPage() {
     );
   };
 
-  const handleDeleteBlueprint = async (blueprint: Blueprint) => {
-    try {
-      await blueprintsApi.deleteBlueprint(blueprint.id);
-      toast.success(`Blueprint "${blueprint.name}" deleted successfully`);
-      void loadBlueprints(); // Refresh the list
-    } catch (error) {
-      console.error("Error deleting blueprint:", error);
-      toast.error("Failed to delete blueprint");
-    }
+  // Card menu and detail modal both land here, so neither can delete without confirming.
+  const handleDeleteBlueprint = (blueprint: Blueprint) => {
+    void typeToConfirm.show({
+      title: `Delete ${blueprint.name}?`,
+      description:
+        "The blueprint and its whole version history are removed for everyone on this workstation.",
+      confirmText: blueprint.name,
+      confirmButtonText: "Delete blueprint",
+      confirmButtonVariant: "destructive",
+      onConfirm: async () => {
+        typeToConfirm.setIsLoading(true);
+        try {
+          await blueprintsApi.deleteBlueprint(blueprint.id);
+          toast.success(`Blueprint "${blueprint.name}" deleted`);
+          typeToConfirm.close(true);
+          setIsDetailModalOpen(false);
+          loadBlueprints();
+          void loadStats();
+        } catch (error) {
+          console.error("Error deleting blueprint:", error);
+          toast.error("Failed to delete blueprint");
+        } finally {
+          typeToConfirm.setIsLoading(false);
+        }
+      },
+    });
   };
 
   const handleCloneBlueprint = async (blueprint: Blueprint) => {
@@ -174,7 +181,7 @@ export default function BlueprintsPage() {
       // The server picks a free name; sending one here just means two places decide it.
       const clonedBlueprint = await blueprintsApi.cloneBlueprint(blueprint.id);
       toast.success(`Blueprint cloned as "${clonedBlueprint.name}"`);
-      void loadBlueprints(); // Refresh the list
+      loadBlueprints(); // Refresh the list
     } catch (error) {
       console.error("Error cloning blueprint:", error);
       toast.error("Failed to clone blueprint");
@@ -209,7 +216,7 @@ export default function BlueprintsPage() {
     const maxVisiblePages = 5;
     const startPage = Math.max(
       1,
-      currentPage - Math.floor(maxVisiblePages / 2),
+      page - Math.floor(maxVisiblePages / 2),
     );
     const endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
 
@@ -218,9 +225,9 @@ export default function BlueprintsPage() {
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious
-              onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
+              onClick={() => handlePageChange(Math.max(1, page - 1))}
               className={
-                currentPage === 1 ? "pointer-events-none opacity-50" : ""
+                page === 1 ? "pointer-events-none opacity-50" : ""
               }
             />
           </PaginationItem>
@@ -243,13 +250,13 @@ export default function BlueprintsPage() {
           {Array.from(
             { length: endPage - startPage + 1 },
             (_, i) => startPage + i,
-          ).map((page) => (
-            <PaginationItem key={page}>
+          ).map((n) => (
+            <PaginationItem key={n}>
               <PaginationLink
-                onClick={() => handlePageChange(page)}
-                isActive={page === currentPage}
+                onClick={() => handlePageChange(n)}
+                isActive={n === page}
               >
-                {page}
+                {n}
               </PaginationLink>
             </PaginationItem>
           ))}
@@ -272,10 +279,10 @@ export default function BlueprintsPage() {
           <PaginationItem>
             <PaginationNext
               onClick={() =>
-                handlePageChange(Math.min(totalPages, currentPage + 1))
+                handlePageChange(Math.min(totalPages, page + 1))
               }
               className={
-                currentPage === totalPages
+                page === totalPages
                   ? "pointer-events-none opacity-50"
                   : ""
               }
@@ -292,7 +299,7 @@ export default function BlueprintsPage() {
     <div className="container mx-auto space-y-8 p-6">
       {/* Header */}
       <div className="flex flex-col space-y-4">
-        <BlueprintsHeader onRefresh={() => loadBlueprints()} />
+        <BlueprintsHeader onRefresh={loadBlueprints} />
         <BlueprintStats stats={stats} />
       </div>
 
@@ -301,9 +308,6 @@ export default function BlueprintsPage() {
         filters={filters}
         onFiltersChange={handleFiltersChange}
         onCreateNew={handleCreateNew}
-        availableTags={availableTags}
-        availableAuthors={availableAuthors}
-        availableWorkstations={availableWorkstations}
         totalCount={totalCount}
       />
 
@@ -322,8 +326,8 @@ export default function BlueprintsPage() {
       {!loading && !error && (
         <>
           <BlueprintsGrid
-            blueprints={blueprints}
-            filters={filters}
+            blueprints={visible}
+            hasActiveFilters={hasActiveBlueprintFilters(filters)}
             onCreateNew={handleCreateNew}
             onView={handleViewBlueprint}
             onEdit={handleEditBlueprint}
@@ -352,6 +356,7 @@ export default function BlueprintsPage() {
         onEdit={handleEditBlueprint}
         onClone={handleCloneBlueprint}
         onRun={handleRunBlueprint}
+        onDelete={handleDeleteBlueprint}
         onDownload={(blueprint) => {
           toast.info(`Downloading blueprint "${blueprint.name}"...`);
         }}

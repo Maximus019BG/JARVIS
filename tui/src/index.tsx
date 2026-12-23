@@ -1,10 +1,8 @@
 #!/usr/bin/env bun
-import { loadCommands } from "./extend/command.ts"
 import { pairArgs } from "./cli/pair-flow.ts"
-import { ConfigError, loadConfig, configFiles } from "./config/config.ts"
+import { ConfigError, loadConfig } from "./config/config.ts"
 import { ProviderError, defaultModelID, listModels } from "./agent/provider.ts"
 import { withHostedFallback } from "./agent/hosted.ts"
-import { listThemes } from "./config/theme.ts"
 
 /** Hardcoded because a compiled binary has no package.json to read. */
 export const VERSION = "0.1.0"
@@ -14,8 +12,12 @@ const HELP = `jarvis — terminal coding agent
 usage:
   jarvis                       start the interactive TUI
   jarvis run <prompt...>       run one prompt headlessly and print the result
+                               (exits 1 when the run fails; text after -- is always prompt)
   jarvis work [--root <dir>]   run automation agent jobs from the cloud in this directory
-  jarvis init                  scaffold a .jarvis directory in this project
+                               (tool calls that would ask are refused; -y approves them)
+  jarvis trust [dir]           load this repo's jarvis.jsonc and .jarvis/ (plugins, tools, …)
+  jarvis trust --list          show trusted directories
+  jarvis init                  scaffold .jarvis and make this directory a code project
   jarvis models                list configured models
   jarvis config                show config files, agents, tools, skills and plugins
   jarvis pair [email] [url]    pair this device with the jarvis cloud
@@ -24,6 +26,11 @@ usage:
   jarvis pi [blueprint]        draw with your hands onto a projector
   jarvis pi calibrate          align the camera to the projected sheet
   jarvis pi models             download the hand-tracking models
+  jarvis wake models [phrase]  download the wake-word models (default hey_jarvis)
+  jarvis voice models          download the speaker-identification model (~100 MB)
+  jarvis voice enrol <name>    teach it your voice
+  jarvis voice test            score your voice against everyone enrolled
+  jarvis voice list / forget <name>
 
 pi options:
   --source <rpicam|webcam|script|replay>   frame source (default rpicam)
@@ -31,12 +38,15 @@ pi options:
   --port <n>                   projector server port (default 7331)
   --width/--height/--fps       camera format (default 640x480@30)
 
+run options:
+  --json                       print one JSON object: ok, text, error, usage, tools, …
+
 options:
   -m, --model <provider/model> override the model
   -a, --agent <name>           override the agent
   -c, --continue               resume the most recent session in this directory
   -s, --session <id>           resume a specific session
-  -y, --yes                    auto-approve tool permissions (headless)
+  -y, --yes                    auto-approve tool permissions (run, work)
   -h, --help                   show this help
   -v, --version                show the version
 `
@@ -64,6 +74,11 @@ export function parseArgs(argv: string[]): Flags {
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
+    // Everything after it is text, `-y` included. The marker stays in for `runArgs` to find.
+    if (arg === "--") {
+      flags.rest.push(...argv.slice(i))
+      break
+    }
     const key = takesValue[arg]
     if (key) {
       const value = argv[++i]
@@ -76,6 +91,24 @@ export function parseArgs(argv: string[]): Flags {
     else flags.rest.push(arg)
   }
   return flags
+}
+
+/** Splits what follows `jarvis run` into its own options and the prompt. */
+export function runArgs(args: string[]): { json: boolean; prompt: string } {
+  const end = args.indexOf("--")
+  const words = end === -1 ? args : args.slice(0, end)
+  // A quoted prompt may well start with dashes; an option never has a space in it.
+  const isOption = (word: string) => /^--\S+$/.test(word)
+  const unknown = words.find((word) => isOption(word) && word !== "--json")
+  if (unknown) throw new Error(`unknown option ${unknown} — put -- before the prompt if it is part of the text`)
+  const prompt = [...words.filter((word) => !isOption(word)), ...(end === -1 ? [] : args.slice(end + 1))]
+  return { json: words.includes("--json"), prompt: prompt.join(" ") }
+}
+
+/** `run --json` promises JSON on stdout even when it fails before there is a run to report on. */
+const wantsJson = (argv: string[]) => {
+  const options = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv
+  return options.includes("run") && options.includes("--json")
 }
 
 async function main() {
@@ -95,35 +128,15 @@ async function main() {
 
   switch (command) {
     case "init": {
-      const { init } = await import("./cli/init.ts")
-      const { created, skipped } = init()
-      for (const name of created) process.stdout.write(`created .jarvis/${name}\n`)
-      for (const name of skipped) process.stdout.write(`kept    .jarvis/${name}\n`)
-      process.stdout.write(
-        created.length > 0
-          ? "\nedit the examples or delete them. `cd .jarvis && bun install` if your tools need dependencies.\n"
-          : "\nnothing to do — .jarvis is already set up.\n",
-      )
+      const { initReport } = await import("./cli/init.ts")
+      process.stdout.write(`${initReport()}\n`)
       return
     }
     case "config": {
-      const { loadExtensions } = await import("./extend/extensions.ts")
-      const { loadAgents } = await import("./agent/agent-def.ts")
-      const cwd = process.cwd()
-      const files = configFiles(cwd)
-      process.stdout.write(files.length ? `config files:\n${files.map((f) => `  ${f}`).join("\n")}\n` : "no config files found\n")
-
-      const extensions = await loadExtensions(config, cwd)
-      const lines = [
-        `agents:   ${Object.keys(loadAgents(config, cwd)).join(", ")}`,
-        `commands: ${loadCommands(cwd).map((c) => `/${c.name}`).join(" ")}`,
-        `tools:    ${Object.keys(extensions.tools).join(", ") || "none"}`,
-        `skills:   ${extensions.skills.map((s) => s.name).join(", ") || "none"}`,
-        `plugins:  ${extensions.plugins.hooks.length}`,
-        `themes:   ${listThemes(cwd).join(", ")}`,
-      ]
-      process.stdout.write(`\n${lines.join("\n")}\n`)
-      for (const error of extensions.errors) process.stderr.write(`\nwarning: ${error}\n`)
+      const { configReport } = await import("./cli/config-report.ts")
+      const { text, errors } = await configReport(config, process.cwd())
+      process.stdout.write(`${text}\n`)
+      for (const error of errors) process.stderr.write(`\nwarning: ${error}\n`)
       return
     }
     case "models": {
@@ -146,12 +159,30 @@ async function main() {
     }
     case "unpair": {
       const { unpair } = await import("./cli/pair.ts")
-      unpair({ yes: flags.yes })
+      process.stdout.write(`${unpair({ yes: flags.yes })}\n`)
       return
     }
     case "device": {
       const { showDevice } = await import("./cli/pair.ts")
-      showDevice()
+      process.stdout.write(`${showDevice()}\n`)
+      return
+    }
+    case "wake": {
+      const { downloadWakeModels } = await import("./voice/wake-models.ts")
+      // `jarvis wake models hey_mycroft` — "models" is the only subcommand, so anything else
+      // positional is the phrase, falling back to whatever the config already asks for.
+      const phrase =
+        args.find((arg) => !arg.startsWith("-") && arg !== "models") ?? config.voice?.wake?.phrase ?? "hey_jarvis"
+      const ok = await downloadWakeModels(phrase, (line, level) =>
+        (level === "error" ? process.stderr : process.stdout).write(`${line}\n`),
+      )
+      if (!ok) process.exitCode = 1
+      return
+    }
+    case "voice": {
+      const { runVoice } = await import("./cli/voice.ts")
+      const positional = args.filter((arg) => !arg.startsWith("-"))
+      await runVoice({ config, action: positional[0], name: positional[1] })
       return
     }
     case "pi": {
@@ -181,23 +212,41 @@ async function main() {
       return
     }
     case "run": {
-      const { runHeadless } = await import("./cli/headless.ts")
-      await runHeadless({
+      const { json, prompt } = runArgs(args)
+      // Plugins and custom tools run in this process, and stdout is for the report alone.
+      if (json) console.log = console.info = console.debug = console.error
+      const { jsonReport, runHeadless } = await import("./cli/headless.ts")
+      const { trustNotice } = await import("./config/discover.ts")
+      const notice = trustNotice()
+      if (notice) process.stderr.write(`${notice}\n`)
+      const result = await runHeadless({
         config,
-        prompt: args.join(" "),
+        prompt,
+        json,
         model: flags.model,
         agent: flags.agent,
         yes: flags.yes,
         session: flags.session,
         resume: flags.continue,
       })
+      if (json) process.stdout.write(`${jsonReport(result)}\n`)
+      if (result.error || result.interrupted) process.exitCode = 1
       return
     }
     case "work": {
       const { work } = await import("./cli/work.ts")
       const index = flags.rest.indexOf("--root")
       const root = flags.rest.find((arg) => arg.startsWith("--root="))?.split("=")[1] ?? (index >= 0 ? flags.rest[index + 1] : undefined)
-      await work({ config, root })
+      await work({ config, root, yes: flags.yes })
+      return
+    }
+    case "trust": {
+      const { defaultTrustTarget, trust, trustedDirs } = await import("./config/discover.ts")
+      if (args[0] === "--list") {
+        process.stdout.write(`${trustedDirs().join("\n") || "nothing trusted yet"}\n`)
+        return
+      }
+      process.stdout.write(`trusted ${trust(args[0] ?? defaultTrustTarget())}\n`)
       return
     }
     case undefined: {
@@ -213,7 +262,11 @@ async function main() {
 if (import.meta.main) {
   main().catch((error) => {
     const known = error instanceof ConfigError || error instanceof ProviderError
-    process.stderr.write(`jarvis: ${known || error instanceof Error ? error.message : String(error)}\n`)
+    const message: string = known || error instanceof Error ? error.message : String(error)
+    process.stderr.write(`jarvis: ${message}\n`)
+    if (wantsJson(process.argv.slice(2))) {
+      process.stdout.write(`${JSON.stringify({ ok: false, text: "", error: message, tools: [] })}\n`)
+    }
     process.exit(1)
   })
 }

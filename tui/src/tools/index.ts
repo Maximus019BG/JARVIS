@@ -1,7 +1,9 @@
-import type { Tool } from "ai"
+import { asSchema, jsonSchema, type JSONSchema7, type Tool } from "ai"
 import { blueprintTools } from "../blueprint/tools.ts"
+import { codeProjectTool } from "../code/tools.ts"
 import { MCP_PREFIX } from "../extend/mcp.ts"
 import type { PermissionGate } from "../permission.ts"
+import { isPaired } from "../blueprint/credentials.ts"
 import { askTool } from "./ask.ts"
 import { bashOutputTool } from "./background.ts"
 import { bashTool } from "./bash.ts"
@@ -13,6 +15,7 @@ import { listTool } from "./list.ts"
 import { readTool } from "./read.ts"
 import { taskTool } from "./task.ts"
 import { todoTool } from "./todo.ts"
+import { findItemTool } from "./vision.ts"
 import { webfetchTool } from "./webfetch.ts"
 import { writeTool } from "./write.ts"
 import type { ToolContext } from "./context.ts"
@@ -41,8 +44,11 @@ export function builtinTools(ctx: ToolContext, agents: { name: string; descripti
     bash_output: bashOutputTool(ctx),
     engineering_calc: calcTool(ctx),
     ...blueprintTools(ctx, ctx.blueprints),
+    code_project: codeProjectTool(ctx),
   }
   if (ctx.ask) tools.ask = askTool(ctx)
+  // The camera is only worth offering with someone in front of it, and a cloud to match on.
+  if (ctx.ask && isPaired()) tools.find_item = findItemTool(ctx, { threshold: ctx.vision?.threshold })
   if (ctx.spawn && agents.length > 0) tools.task = taskTool(ctx, agents)
   return tools
 }
@@ -91,4 +97,44 @@ export function filterTools(tools: ToolSet, policy: Record<string, boolean>, fal
     return fallback
   }
   return Object.fromEntries(Object.entries(tools).filter(([name]) => decide(name)))
+}
+
+/**
+ * Rewrites draft-07 tuples (`items: [a, b]`) as `items: a` plus a fixed length. vLLM checks
+ * tool schemas against 2020-12, where an `items` array is invalid and fails the whole
+ * request — and every blueprint point and viewBox is a tuple. Zod still validates the exact
+ * tuple on the way in, so the model loses a little precision and nothing else.
+ */
+export function portableSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(portableSchema)
+  if (!node || typeof node !== "object") return node
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(node)) out[key] = portableSchema(value)
+  if (Array.isArray(out.items)) {
+    const items = out.items as unknown[]
+    const unique = [...new Map(items.map((item) => [JSON.stringify(item), item])).values()]
+    out.items = unique.length === 1 ? unique[0] : { anyOf: unique }
+    out.minItems = items.length
+    out.maxItems = items.length
+    delete out.additionalItems
+  }
+  return out
+}
+
+export function portableSchemas(tools: ToolSet): ToolSet {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, definition]) => {
+      if (!definition.inputSchema) return [name, definition]
+      const schema = asSchema(definition.inputSchema)
+      return [
+        name,
+        {
+          ...definition,
+          inputSchema: jsonSchema(async () => portableSchema(await schema.jsonSchema) as JSONSchema7, {
+            validate: schema.validate,
+          }),
+        },
+      ]
+    }),
+  )
 }

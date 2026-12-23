@@ -214,7 +214,7 @@ export const blueprintsModule: McpModule = {
       name: "blueprint_check",
       title: "Check a blueprint against design rules",
       description:
-        "Runs the engineering checks: IEC 60364 cable sizing and voltage drop for `electrical`, EN door widths and stair geometry for `building`, power budgets and pin clashes for `iot`. Use after an edit — geometry that draws fine can still be wrong.",
+        "Runs the engineering checks: IEC 60364 cable sizing and voltage drop for `electrical`, EN door widths and stair geometry for `building`, power budgets, pin clashes, shorts, mixed voltages and missing grounds for `iot`. Use after an edit — geometry that draws fine can still be wrong.",
       scope: "blueprints:read",
       input: z.object({
         blueprintId,
@@ -229,7 +229,7 @@ export const blueprintsModule: McpModule = {
     }),
 
     tool({
-      name: "blueprint_symbols",
+      name: "blueprint_symbol",
       title: "Search the symbol library",
       description:
         "Standard symbols — electrical, building, IoT — you can place with blueprint_edit. Search before inventing geometry by hand.",
@@ -250,7 +250,7 @@ export const blueprintsModule: McpModule = {
       name: "blueprint_edit",
       title: "Edit a blueprint",
       description:
-        "Applies operations and saves the result as a new version. Ops are applied in order and all-or-nothing: an unknown entity or layer id fails the whole edit rather than half-applying it. Read the document with blueprint_get first — ids are not guessable.",
+        "Applies operations and saves the result as a new version. Ops are applied in order and all-or-nothing: an unknown entity or layer id fails the whole edit rather than half-applying it. Draw screw threads and tapped holes with the `thread` op, never as plain circles: those read as smooth holes. Read the document with blueprint_get first — ids are not guessable.",
       scope: "blueprints:write",
       input: z.object({
         blueprintId,

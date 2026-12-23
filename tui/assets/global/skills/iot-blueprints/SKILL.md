@@ -41,7 +41,7 @@ diagrams end up with wires that nearly meet a pin.
    "to": "R1.1", "layer": "signals"}`. The route is found for you, around the other parts,
    and junction dots are placed where wires meet. **Never work out a wire coordinate
    yourself** — a port is named `REF.PORT`, 1-based, and that is the only handle you need.
-   `op: "arrange"` re-tidies everything if a placement turns out cramped.
+   A `blueprint_edit` op of `"arrange"` re-tidies everything if a placement turns out cramped.
 5. `engineering_calc` for the power budget, pull-ups, regulator dissipation, battery life.
 6. Annotate, then `blueprint_check` `domain: "iot"`.
 
@@ -91,6 +91,15 @@ LS1 | mA=1, v=5, bus=i2c, shift=yes                    on layer "devices"
 `blueprint_check domain:"iot"` then catches: a supply that cannot meet the peak draw with
 20 % headroom, two devices claiming the same address, two devices on the same pin, and a
 bus mixing 3.3 V and 5 V with no shifter declared.
+
+It also follows the wires you connected and reports: a supply pin joined to GND, two named
+voltages on one wire, a part labelled `v=3.3` on 5 V, SDA joined to SCL, TX joined only to TX, and
+a module with power but no ground. This works from pin names, so:
+
+- **Put `v=` on every powered part**, `"U2 | v=3.3"`. Without it that part's voltage is not checked.
+- Label a supply marker with its voltage: `"5V"`, or `"PSU | v=5"`.
+- Read the auto-wired pairs in the reply. A loose `VCC` goes to the nearest rail, whatever its voltage.
+- Fix the wire a finding names, then run the check again.
 
 **Anything the checker cannot read is reported as NOT CHECKED, never as a pass.** A device
 with no `mA=` is left out of the power budget and the report says so.

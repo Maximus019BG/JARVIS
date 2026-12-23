@@ -1,9 +1,9 @@
 import type { ServerWebSocket } from "bun"
+import { summarise } from "../blueprint/diff.ts"
 import { DEFAULT_FIT, fitStroke, type StrokePoint, type Tool } from "../blueprint/fit.ts"
 import { flatten } from "../blueprint/geom.ts"
-import { applyOps } from "../blueprint/ops.ts"
 import { emptyDoc, serialize, type BlueprintDoc, type Pt } from "../blueprint/schema.ts"
-import { blueprintRoot, exists, readDoc, safeName, writeDoc } from "../blueprint/store.ts"
+import { blueprintRoot, exists, safeName, writeDoc } from "../blueprint/store.ts"
 import type { Config } from "../config/config.ts"
 import {
   applyHomography,
@@ -17,6 +17,7 @@ import {
 } from "./calibration.ts"
 import { DEFAULT_GESTURES, GestureReader, type Frame } from "./gestures.ts"
 import { DEFAULT_CAMERA, onnxSource, replaySource, scriptedSource, type Camera, type HandSource } from "./hand-source.ts"
+import { LiveDoc } from "./live-doc.ts"
 import { fetchModels, missingModels } from "./models.ts"
 import { projectorPage } from "./projector-page.ts"
 
@@ -34,7 +35,12 @@ export type PiOptions = {
   modelsOnly?: boolean
 }
 
-const TOOLS: Tool[] = ["auto", "line", "polyline", "rect", "circle", "arc", "path"]
+export const TOOLS: Tool[] = ["auto", "line", "polyline", "rect", "circle", "arc", "path"]
+
+/** How often the file is checked for edits made elsewhere. */
+const FOLLOW_MS = 1_000
+/** How long an edit made elsewhere stays highlighted. */
+const HIGHLIGHT_MS = 2_000
 
 type Client = ServerWebSocket<undefined>
 
@@ -45,8 +51,9 @@ type Client = ServerWebSocket<undefined>
  */
 type Scene = {
   viewBox: BlueprintDoc["viewBox"]
-  shapes: { runs: number[][]; color?: string; width?: number; dash?: string }[]
-  labels: { text: string; at: Pt; size?: number; color?: string; angle?: number; align?: string }[]
+  /** `changed` marks what somebody else just edited; the page draws it in a bright colour. */
+  shapes: { runs: number[][]; color?: string; width?: number; dash?: string; changed?: boolean }[]
+  labels: { text: string; at: Pt; size?: number; color?: string; angle?: number; align?: string; changed?: boolean }[]
 }
 
 /** Everything the projector needs to render, and nothing else. */
@@ -88,7 +95,21 @@ export async function runPi(options: PiOptions): Promise<void> {
     writeDoc(root, name, emptyDoc(name), "create")
     process.stdout.write(`created blueprint ${name}\n`)
   }
-  let doc = exists(root, name) ? readDoc(root, name) : emptyDoc(name)
+  /** Entities somebody else just changed, and the timer that stops highlighting them. */
+  const lit = new Set<string>()
+  let dim: ReturnType<typeof setTimeout> | undefined
+  const live = new LiveDoc(root, name, (diff) => {
+    for (const change of diff.entities) {
+      if (change.kind === "added" || change.kind === "modified") lit.add(change.id)
+    }
+    clearTimeout(dim)
+    dim = setTimeout(() => {
+      lit.clear()
+      sendScene()
+    }, HIGHLIGHT_MS)
+    sendScene()
+    report(`drawing changed: ${summarise(diff)}`)
+  })
 
   // Optional chaining throughout: a config from `loadConfig` always carries these, but a
   // caller constructing one by hand should get defaults rather than a crash, and the
@@ -115,6 +136,7 @@ export async function runPi(options: PiOptions): Promise<void> {
     for (const client of clients) client.send(text)
   }
   const status = (text: string) => send({ type: "status", text })
+  const sendScene = () => send({ type: "scene", scene: sceneOf(live.doc, lit) })
 
   const server = Bun.serve({
     port: options.port ?? settings?.port ?? 7331,
@@ -131,7 +153,7 @@ export async function runPi(options: PiOptions): Promise<void> {
     websocket: {
       open(client) {
         clients.add(client)
-        client.send(JSON.stringify({ type: "scene", scene: sceneOf(doc) } satisfies Broadcast))
+        client.send(JSON.stringify({ type: "scene", scene: sceneOf(live.doc, lit) } satisfies Broadcast))
         client.send(JSON.stringify({ type: "tool", tool } satisfies Broadcast))
       },
       close(client) {
@@ -196,7 +218,16 @@ export async function runPi(options: PiOptions): Promise<void> {
   }
 
   // --- calibration --------------------------------------------------------------------
-  const sheet = { width: doc.viewBox[2], height: doc.viewBox[3] }
+  const sheet = { width: live.doc.viewBox[2], height: live.doc.viewBox[3] }
+  /**
+   * What happened to the drawing, unless the sheet was resized: the camera was calibrated against
+   * the old one, so strokes land in the wrong place. The page shows one message at a time, so
+   * this has to replace the others rather than come before them.
+   */
+  const report = (text: string) => {
+    const [, , width, height] = live.doc.viewBox
+    status(width === sheet.width && height === sheet.height ? text : "sheet size changed: run `jarvis pi calibrate`")
+  }
   let matrix: Homography | undefined
   const usable = usableCalibration(camera, calibrationPath)
 
@@ -229,24 +260,54 @@ export async function runPi(options: PiOptions): Promise<void> {
 
   const toSheet = (at: Pt): Pt => applyHomography(matrix!, at)
 
-  const commit = (entity: ReturnType<typeof fitStroke>) => {
-    if (!entity) return
-    const result = applyOps(doc, [{ op: "add", entity }])
-    doc = result.doc
-    writeDoc(root, name, doc, result.summary)
-    send({ type: "scene", scene: sceneOf(doc) })
-    status(`${result.summary} · ${doc.entities.length} entities`)
+  /**
+   * Nothing about the file may stop the daemon: a broken or locked one is said once on the
+   * sheet, and the drawing stays as it was until the file can be read again.
+   */
+  let complaint = ""
+  const guarded = (what: string, change: () => void) => {
+    try {
+      change()
+      complaint = ""
+    } catch (error) {
+      const text = `${what}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`
+      if (text !== complaint) status(text)
+      complaint = text
+    }
   }
 
-  const undo = () => {
-    const last = doc.entities.at(-1)
-    if (!last) return
-    const result = applyOps(doc, [{ op: "delete", ids: [last.id!] }])
-    doc = result.doc
-    writeDoc(root, name, doc, "undo")
-    send({ type: "scene", scene: sceneOf(doc) })
-    status(`undid ${last.type}`)
-  }
+  const commit = () =>
+    guarded("could not save the stroke", () => {
+      const summary = live.commit((doc) =>
+        fitStroke(stroke, {
+          tool,
+          // Snapping to existing endpoints is what makes hand-drawn shapes actually join.
+          snapPoints: endpointsOf(doc),
+          tolerance: fit.tolerance,
+          smoothing: fit.smoothing,
+          snapGrid: fit.snapGrid,
+          snapRadius: fit.snapRadius,
+        }),
+      )
+      if (summary) report(`${summary} · ${live.doc.entities.length} entities`)
+    })
+
+  const undo = () =>
+    guarded("could not undo", () => {
+      const removed = live.undo()
+      report(removed ? `undid ${removed.type}` : "nothing to undo")
+    })
+
+  // Polled rather than `fs.watch`: a watch follows the inode, and both a save here and a git
+  // checkout replace the file with a new one.
+  const follow = setInterval(() => {
+    // A pen that is down keeps the drawing it started on; `commit` reads the file anyway.
+    if (stroke.length > 0) return
+    guarded("drawing not updated", () => {
+      live.refresh()
+      if (!exists(root, name)) throw new Error("the blueprint was deleted, showing the last copy")
+    })
+  }, FOLLOW_MS)
 
   status("ready — pinch to draw")
 
@@ -262,18 +323,8 @@ export async function runPi(options: PiOptions): Promise<void> {
         send({ type: "stroke", points: stroke.flatMap((point) => [point.x, point.y]) })
         send({ type: "cursor", at })
       } else if (event.type === "pen-up") {
-        // Snapping to existing endpoints is what makes hand-drawn shapes actually join.
-        const endpoints = endpointsOf(doc)
-        commit(
-          fitStroke(stroke, {
-            tool,
-            snapPoints: endpoints,
-            tolerance: fit.tolerance,
-            smoothing: fit.smoothing,
-            snapGrid: fit.snapGrid,
-            snapRadius: fit.snapRadius,
-          }),
-        )
+        commit()
+        sendScene()
         stroke = []
         send({ type: "stroke", points: [] })
         send({ type: "cursor", at: null })
@@ -284,6 +335,7 @@ export async function runPi(options: PiOptions): Promise<void> {
         status("cancelled")
       } else if (event.type === "undo") {
         undo()
+        sendScene()
       } else if (event.type === "palette") {
         tool = TOOLS[(TOOLS.indexOf(tool) + 1) % TOOLS.length]!
         send({ type: "tool", tool })
@@ -292,6 +344,8 @@ export async function runPi(options: PiOptions): Promise<void> {
     }
   }
 
+  clearInterval(follow)
+  clearTimeout(dim)
   source.close()
   server.stop(true)
 }
@@ -301,7 +355,7 @@ export async function runPi(options: PiOptions): Promise<void> {
  * frame, so a few hundred entities of tessellation costs nothing — and the live stroke,
  * which *is* per-frame, is already just points.
  */
-function sceneOf(doc: BlueprintDoc): Scene {
+function sceneOf(doc: BlueprintDoc, lit: ReadonlySet<string>): Scene {
   const layers = new Map(doc.layers.map((layer) => [layer.id, layer]))
   const shapes: Scene["shapes"] = []
   const labels: Scene["labels"] = []
@@ -310,14 +364,15 @@ function sceneOf(doc: BlueprintDoc): Scene {
     const layer = layers.get(entity.layer ?? doc.layers[0]!.id)
     if (layer?.visible === false) continue
     const color = entity.stroke ?? layer?.color
+    const changed = lit.has(entity.id!) || undefined
 
     if (entity.type === "text") {
-      labels.push({ text: entity.text, at: entity.at, size: entity.size, color, angle: entity.angle })
+      labels.push({ text: entity.text, at: entity.at, size: entity.size, color, angle: entity.angle, changed })
       continue
     }
 
     const runs = flatten(entity).map((run) => run.flatMap(([x, y]) => [x, y]))
-    if (runs.length > 0) shapes.push({ runs, color, width: entity.width, dash: entity.dash })
+    if (runs.length > 0) shapes.push({ runs, color, width: entity.width, dash: entity.dash, changed })
 
     // A dimension without its measurement is just a line with arrows on it.
     if (entity.type === "dimension") {
@@ -331,6 +386,7 @@ function sceneOf(doc: BlueprintDoc): Scene {
         size: 3,
         color,
         align: "center",
+        changed,
       })
     }
   }
@@ -339,7 +395,7 @@ function sceneOf(doc: BlueprintDoc): Scene {
 }
 
 /** Existing endpoints worth snapping a new stroke to. */
-function endpointsOf(doc: BlueprintDoc): Pt[] {
+export function endpointsOf(doc: BlueprintDoc): Pt[] {
   const points: Pt[] = []
   for (const entity of doc.entities) {
     if (entity.type === "line") points.push(entity.a, entity.b)

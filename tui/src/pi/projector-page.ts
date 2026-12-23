@@ -44,6 +44,7 @@ export const projectorPage = (): string => `<!doctype html>
   var toolEl = document.getElementById("tool");
 
   // Everything the server sends. No geometry is computed here.
+  var CHANGED = "#fde047";
   var scene = { viewBox: [0, 0, 297, 210], shapes: [], labels: [] };
   var stroke = [];
   var cursor = null;
@@ -85,8 +86,8 @@ export const projectorPage = (): string => `<!doctype html>
 
     for (var i = 0; i < scene.shapes.length; i++) {
       var shape = scene.shapes[i];
-      ctx.strokeStyle = shape.color || "#e7f6f2";
-      ctx.lineWidth = Math.max(1.5, (shape.width || 0.4) * v.scale);
+      ctx.strokeStyle = shape.changed ? CHANGED : shape.color || "#e7f6f2";
+      ctx.lineWidth = Math.max(shape.changed ? 5 : 1.5, (shape.width || 0.4) * v.scale);
       ctx.setLineDash(shape.dash === "dashed" ? [7, 4] : shape.dash === "dotted" ? [2, 4] : []);
       ctx.beginPath();
       for (var r = 0; r < shape.runs.length; r++) {
@@ -104,7 +105,7 @@ export const projectorPage = (): string => `<!doctype html>
     for (var l = 0; l < scene.labels.length; l++) {
       var label = scene.labels[l];
       ctx.save();
-      ctx.fillStyle = label.color || "#e7f6f2";
+      ctx.fillStyle = label.changed ? CHANGED : label.color || "#e7f6f2";
       ctx.font = Math.max(10, (label.size || 4) * v.scale) + "px ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = label.align || "left";
       ctx.translate(v.x + label.at[0] * v.scale, v.y + label.at[1] * v.scale);

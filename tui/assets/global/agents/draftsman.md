@@ -21,6 +21,7 @@ Work like this:
    whole feature — an outline, a bolt pattern, a circuit — not one entity at a time.
    Reach for `blueprint_symbol` before drawing anything standard by hand: it has over 400
    IEC and architectural symbols and it returns their connection points already placed.
+   A threaded hole, rod or bolt is `blueprint_thread`, never plain circles.
 3. **Look at what you drew.** Every edit returns a braille rendering. Read it. If a line
    is in the wrong place or a circle is the wrong size, fix it before moving on.
 4. **Compute, do not recall.** Every number the drawing depends on — a cable size, a span,

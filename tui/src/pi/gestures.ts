@@ -15,14 +15,25 @@ export const PINKY_TIP = 20
 
 export type Landmark = { x: number; y: number; z?: number }
 
+/** A label from the learned classifier (`models/hand_gestgures.ipynb`) and its probability. */
+export type Label = { name: string; score: number }
+
 export type Hand = {
   handedness?: "left" | "right"
   score: number
   /** 21 landmarks in camera pixel coordinates. */
   landmarks: Landmark[]
+  /** Static pose, when the gesture model is installed. */
+  gesture?: Label
 }
 
-export type Frame = { t: number; hands: Hand[] }
+/**
+ * `motion` is in image space: a mirrored feed (the remote webcam) swaps swipe_left and
+ * swipe_right, so whoever acts on it maps the direction the way the stroke mapping does.
+ * It is per frame and holds for several as the window slides: act on the first frame of a
+ * run, and ignore it while the pen is down — a stroke is a hand moving, too.
+ */
+export type Frame = { t: number; hands: Hand[]; motion?: Label }
 
 export type GestureConfig = {
   /**
@@ -41,6 +52,12 @@ export type GestureConfig = {
   minScore: number
   /** Two-hand pinch distance change, as a fraction, before it reads as a zoom. */
   zoomDeadZone: number
+  /**
+   * Empty frames tolerated mid-stroke before the pen lifts. 0 lifts on the first miss,
+   * which is right for a local camera; over a network one dropped detection is common and
+   * should not snap a stroke in two.
+   */
+  lostFrames?: number
 }
 
 export const DEFAULT_GESTURES: GestureConfig = {
@@ -163,6 +180,7 @@ export class GestureReader {
   private paletteFired = false
   private twoHandBase?: number
   private drawing = false
+  private lost = 0
 
   constructor(private readonly config: GestureConfig = DEFAULT_GESTURES) {
     this.pinch = new Debounced(config.debounce)
@@ -175,6 +193,11 @@ export class GestureReader {
     return this.drawing
   }
 
+  /** Both hands pinching: the zoom has a base spread to measure from. */
+  get isZooming(): boolean {
+    return this.twoHandBase !== undefined
+  }
+
   push(frame: Frame): GestureEvent[] {
     const events: GestureEvent[] = []
     const hands = frame.hands.filter((hand) => hand.score >= this.config.minScore)
@@ -182,6 +205,11 @@ export class GestureReader {
     // Losing the hand mid-stroke has to end the stroke, or the next time it reappears the
     // line jumps across the sheet to wherever it came back.
     if (hands.length === 0) {
+      // Inside the grace window nothing is pushed, so the pinch state survives the gap.
+      if (this.drawing && this.lost < (this.config.lostFrames ?? 0)) {
+        this.lost += 1
+        return events
+      }
       this.pinch.push(false)
       this.palm.push(false)
       this.fist.push(false)
@@ -194,6 +222,7 @@ export class GestureReader {
       }
       return events
     }
+    this.lost = 0
 
     if (hands.length >= 2) {
       const [first, second] = hands as [Hand, Hand]
@@ -280,5 +309,98 @@ export class GestureReader {
     }
 
     return events
+  }
+}
+
+/**
+ * One Euro filter for a 2D point (Casiez et al.): heavy smoothing while the hand is still,
+ * almost none while it moves fast. That is the trade a pen needs — no tremor on a held
+ * point, no lag behind a quick stroke. `minCutoff` (Hz) is the calm-hand smoothing,
+ * `beta` how quickly speed opens it up; both are tuning knobs for a real camera.
+ */
+export function oneEuro(options: { minCutoff?: number; beta?: number } = {}) {
+  const minCutoff = options.minCutoff ?? 1.2
+  const beta = options.beta ?? 0.03
+  const alpha = (cutoff: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt))
+  let last: { x: [number, number]; dx: [number, number]; t: number } | undefined
+  return {
+    reset() {
+      last = undefined
+    },
+    /** `t` in milliseconds. */
+    push(at: [number, number], t: number): [number, number] {
+      if (!last) {
+        last = { x: at, dx: [0, 0], t }
+        return at
+      }
+      if (t <= last.t) return last.x
+      const prev = last
+      const dt = (t - prev.t) / 1000
+      const lerp = (a: number, b: number, k: number) => a + k * (b - a)
+      const ad = alpha(1, dt)
+      const dx: [number, number] = [
+        lerp(prev.dx[0], (at[0] - prev.x[0]) / dt, ad),
+        lerp(prev.dx[1], (at[1] - prev.x[1]) / dt, ad),
+      ]
+      const a = alpha(minCutoff + beta * Math.hypot(dx[0], dx[1]), dt)
+      const x: [number, number] = [lerp(prev.x[0], at[0], a), lerp(prev.x[1], at[1], a)]
+      last = { x, dx, t }
+      return x
+    },
+  }
+}
+
+export type CommandConfig = {
+  /** Learned label (`thumbs_up`, `swipe_left`, …) → what it does. Unmapped labels do nothing. */
+  map: Record<string, string>
+  /** Classifier probability a label needs before it counts. */
+  minScore: number
+  /** How long a pose has to be held: long enough that passing through one is not a command. */
+  holdMs: number
+  /** Quiet time after a motion, so one swipe is one action and the palm that swiped is not a pose. */
+  cooldownMs: number
+}
+
+export type Command = { label: string; action: string }
+
+/**
+ * Learned labels to one-shot commands. A pose fires once per hold and re-arms only when the
+ * label changes or the hand leaves; a motion fires on the first frame of its run. Unsure
+ * frames neither grow nor break a hold, because the classifier flickers at the edges of a
+ * pose and a hold that resets on every flicker is a hold nobody can finish.
+ */
+export class GestureCommands {
+  private pose?: { name: string; since: number; fired: boolean }
+  private moving = false
+  private quietUntil = -Infinity
+
+  constructor(private readonly config: CommandConfig) {}
+
+  push(frame: Frame): Command[] {
+    const { map, minScore, holdMs, cooldownMs } = this.config
+    const out: Command[] = []
+
+    const motion = frame.motion
+    const moving = Boolean(motion && motion.name !== "none" && motion.score >= minScore)
+    if (moving && !this.moving && frame.t >= this.quietUntil && map[motion!.name]) {
+      out.push({ label: motion!.name, action: map[motion!.name]! })
+      this.quietUntil = frame.t + cooldownMs
+    }
+    this.moving = moving
+
+    const hand = frame.hands[0]
+    if (moving || frame.t < this.quietUntil || !hand) {
+      this.pose = undefined
+      return out
+    }
+    const gesture = hand.gesture
+    if (!gesture || gesture.score < minScore) return out
+    if (gesture.name !== this.pose?.name) this.pose = { name: gesture.name, since: frame.t, fired: false }
+    if (!this.pose.fired && frame.t - this.pose.since >= holdMs) {
+      this.pose.fired = true
+      const action = map[gesture.name]
+      if (action) out.push({ label: gesture.name, action })
+    }
+    return out
   }
 }

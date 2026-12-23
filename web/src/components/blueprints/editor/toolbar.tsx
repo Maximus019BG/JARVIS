@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bolt,
   Circle,
   MousePointer2,
   Pencil,
@@ -28,7 +29,8 @@ export type Tool =
   | "arc"
   | "text"
   | "dimension"
-  | "symbol";
+  | "symbol"
+  | "thread";
 
 /** `key` is the single-press shortcut; they are unique and lower case on purpose. */
 export const TOOLS: { id: Tool; label: string; key: string; icon: React.ElementType; hint: string }[] = [
@@ -42,6 +44,7 @@ export const TOOLS: { id: Tool; label: string; key: string; icon: React.ElementT
   { id: "text", label: "Text", key: "t", icon: Type, hint: "Click, then type" },
   { id: "dimension", label: "Dimension", key: "d", icon: Ruler, hint: "Drag between the two points" },
   { id: "symbol", label: "Symbol", key: "s", icon: Shapes, hint: "Pick one from the panel, then click" },
+  { id: "thread", label: "Thread", key: "h", icon: Bolt, hint: "Click for the front view, drag for the side view" },
 ];
 
 export function EditorToolbar({

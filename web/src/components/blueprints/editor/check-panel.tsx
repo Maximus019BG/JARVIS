@@ -94,9 +94,9 @@ export function CheckPanel({
             <HelpCircle className="h-3 w-3" />
             Not checked — silence here is not approval
           </p>
-          {report.unchecked.map((entry) => (
+          {report.unchecked.map((entry, index) => (
             <button
-              key={entry.id}
+              key={`${entry.id}-${index}`}
               type="button"
               onClick={() => onSelect(entry.id)}
               className="text-muted-foreground hover:text-foreground block w-full truncate text-left text-[11px]"

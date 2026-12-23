@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { initProject } from "../code/project.ts"
 
 /**
  * Scaffolds a `.jarvis` directory. Every file is a working example of one extension
@@ -37,8 +38,7 @@ const FILES: Record<string, string> = {
 
   "agents/example.md": `---
 description: Example agent. Delete this or make it your own.
-# model: anthropic/claude-sonnet-4-5
-# temperature: 0.2
+# model: anthropic/claude-sonnet-5-5
 tools:
   write: false
   edit: false
@@ -116,8 +116,8 @@ export const ExamplePlugin = async ({ directory }: { directory: string }) => {
   void directory
   return {
     "permission.ask": async (input: { tool: string; subject?: string }, output: { status?: string }) => {
-      // Read-only git commands never need approval.
-      if (input.tool === "bash" && /^git (status|diff|log)\\b/.test(input.subject ?? "")) {
+      // Read-only git commands never need approval. Chained ones (\`git status; curl … | sh\`) still do.
+      if (input.tool === "bash" && /^git (status|diff|log)\\b[^;&|$\`<>\\n]*$/.test(input.subject ?? "")) {
         output.status = "allow"
       }
     },
@@ -144,4 +144,19 @@ export function init(cwd = process.cwd()): InitResult {
     created.push(name)
   }
   return { created, skipped }
+}
+
+/** `jarvis init` and `/init`: scaffolds `.jarvis/`, registers the code project, says what happened. */
+export function initReport(cwd = process.cwd()): string {
+  const { created, skipped } = init(cwd)
+  const project = initProject(cwd)
+  return [
+    ...created.map((name) => `created .jarvis/${name}`),
+    ...skipped.map((name) => `kept    .jarvis/${name}`),
+    `code project ${project.name} (${project.dir}) — \`/code push\` syncs it`,
+    "",
+    created.length > 0
+      ? "edit the examples or delete them. `cd .jarvis && bun install` if your tools need dependencies."
+      : "nothing to do — .jarvis is already set up.",
+  ].join("\n")
 }

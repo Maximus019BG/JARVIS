@@ -3,12 +3,14 @@
   "private": true,
   "packageManager": "pnpm@10.4.1",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "build": "pnpm --filter web build",
     "dev": "pnpm --filter web dev",
     "start": "pnpm --filter web start",
-    "check": "pnpm --filter web check",
+    "check": "pnpm lint && pnpm typecheck && pnpm rules",
     "lint": "pnpm --filter web lint",
-    "test": "pnpm --filter web test",
-    "typecheck": "pnpm --filter web typecheck"
+    "rules": "bun tools/check-rules.ts env canon-paths no-skip && bun test ./tools",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
   }
 }
