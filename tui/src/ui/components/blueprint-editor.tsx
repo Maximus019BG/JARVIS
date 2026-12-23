@@ -4,13 +4,14 @@ import { checkDoc, type CheckDomain } from "../../blueprint/check.ts"
 import { readCredentials } from "../../blueprint/credentials.ts"
 import { shapeFrom, TOOLS, type Tool } from "../../blueprint/draw.ts"
 import { DEFAULT_FIT, fitStroke, type StrokePoint, type Tool as FitTool } from "../../blueprint/fit.ts"
+import { merge3 } from "../../blueprint/merge.ts"
 import { applyOps, type Op } from "../../blueprint/ops.ts"
 import { entitiesWithin, hitTest } from "../../blueprint/pick.ts"
 import { bbox } from "../../blueprint/geom.ts"
 import { autoView, renderCells, type Cell, type Viewport } from "../../blueprint/render-braille.ts"
-import { BlueprintError, type BlueprintDoc, type Pt } from "../../blueprint/schema.ts"
+import { BlueprintError, serialize, type BlueprintDoc, type Pt } from "../../blueprint/schema.ts"
 import { searchSymbols, GRID } from "../../blueprint/symbols/index.ts"
-import { writeDoc } from "../../blueprint/store.ts"
+import { exists, readDoc, writeDoc } from "../../blueprint/store.ts"
 import { THREAD_SIZES, threadFrom, wholeThreads, type ThreadStyle } from "../../blueprint/thread.ts"
 import type { Theme } from "../../config/theme.ts"
 import { DEFAULT_GESTURES, type GestureConfig, type GestureEvent } from "../../pi/gestures.ts"
@@ -207,15 +208,26 @@ export function BlueprintEditor({
       return current.slice(0, -1)
     })
 
-  /** Commits the journal. False, with the reason on the status line, if the write failed. */
+  /**
+   * Commits the journal. False, with the reason on the status line, if the write failed.
+   *
+   * The table and the agent write the same file, so it may have moved on since it was opened.
+   * Then the two are merged. Not the journal replayed on the new file: its ids belong to the
+   * file as it was opened, and `move e7` would move whatever is called e7 now.
+   */
   const save = () => {
-    if (!doc) return false
+    if (!doc || !base) return false
     try {
-      const sha = writeDoc(root, name, doc, `edit ${name} in the terminal`)
+      // A deleted file is simply saved again. One that does not parse throws, and stays as it is.
+      const disk = exists(root, name) ? readDoc(root, name) : base
+      // Only when it changed: a merge joins the two sheets, which would undo making one smaller.
+      const merged = serialize(disk) === serialize(base) ? undefined : merge3(base, doc, disk)
+      const sha = writeDoc(root, name, merged?.doc ?? doc, `edit ${name} in the terminal`)
       setJournal([])
       setRedoable([])
       setRevision((n) => n + 1)
-      setStatus(`saved ${sha}`)
+      const notes = merged ? ["merged with changes made elsewhere", ...merged.conflicts.map((conflict) => conflict.note)] : []
+      setStatus([`saved ${sha}`, ...notes].join(" · "))
       return true
     } catch (error) {
       setStatus(error instanceof BlueprintError ? error.message : String(error))

@@ -1,9 +1,9 @@
 import { tool } from "ai"
 import { z } from "zod"
 import { ToolError, type ToolContext } from "../tools/context.ts"
-import { applyOps, OpSchema, type Op } from "./ops.ts"
+import { OpSchema, type Op } from "./ops.ts"
 import { serialize } from "./schema.ts"
-import { readOrCreate, safeName, writeDoc } from "./store.ts"
+import { planEdit, safeName, writeDoc } from "./store.ts"
 
 /**
  * One `thread` op with a name in front. A tool of its own, although `blueprint_edit` takes the
@@ -47,17 +47,17 @@ export const blueprintThreadTool = (ctx: ToolContext, root: string) =>
       const end = view === "front" ? undefined : (to ?? (depth ? ([at[0], at[1] + depth] as [number, number]) : undefined))
       if (view === "side" && !end) throw new ToolError("a side view needs `depth`, or `to` for where the thread ends")
       const safe = safeName(name)
-      const doc = readOrCreate(root, safe)
       const op: Op = { op: "thread", ...thread, ...(end ? { to: end } : {}) }
       // Applied before asking, as `blueprint_edit` does: a thread that cannot be drawn should
       // never reach the permission prompt.
-      const { doc: next, summary } = applyOps(doc, [op])
+      const asked = planEdit(root, safe, [op])
       await ctx.gate.check({
         tool: "blueprint_thread",
         title: `draw ${thread.size} thread on ${safe}`,
-        detail: serialize(next),
+        detail: serialize(asked.doc),
         subject: safe,
       })
+      const { before: doc, doc: next, summary } = planEdit(root, safe, [op])
       const sha = writeDoc(root, safe, next, message ?? summary)
       const had = new Set(doc.entities.map((entity) => entity.id))
       const added = next.entities.filter((entity) => !had.has(entity.id))

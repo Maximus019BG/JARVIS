@@ -1,6 +1,6 @@
 # UI
 
-Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-18 @ 29fdffd
+Code: `tui/src/ui/` (except `tui/src/ui/voice.ts`, `tui/src/ui/speak.ts`, `tui/src/ui/speak-command.ts`, `tui/src/ui/sound.ts`) · Verified: 2026-12-23 @ 559e750
 
 ## Purpose
 
@@ -210,7 +210,8 @@ visual mode, `:` commands, search.
   the store needs no watcher.
 - `tui/src/ui/components/blueprint-editor.tsx` → `BlueprintEditor`: the fullscreen editor, reusing the web
   editor's `TOOLS`, `shapeFrom`, `applyOps`, `hitTest`. Edits are a local op journal; leaving
-  saves (`writeDoc` commits). `f` draws by hand through `tui/src/ui/components/use-hand-pen.ts` → `useHandPen`
+  saves (`writeDoc` commits). A save reads the file again and, if it changed since it was opened, writes
+  `merge3` of the two, so the table's strokes and the agent's edits stay. `f` draws by hand through `tui/src/ui/components/use-hand-pen.ts` → `useHandPen`
   (pinch-to-draw from `tui/src/pi/gestures.ts`, One-Euro smoothed, `fitStroke` on release).
 - `tui/src/ui/components/vision-view.tsx` → `VisionView`: the full screen for `/learn`
   (aim a box, take one empty shot with `b` and the item shots with space, `teachItem`) and `/find` (`findItems` on the newest frame, one request

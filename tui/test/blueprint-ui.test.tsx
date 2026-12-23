@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/react/test-utils"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { act } from "react"
-import { applyOps } from "../src/blueprint/ops.ts"
+import { applyOps, type Op } from "../src/blueprint/ops.ts"
 import { emptyDoc, parseDoc } from "../src/blueprint/schema.ts"
 import { ensureRepo, readDoc, writeDoc } from "../src/blueprint/store.ts"
 import { loadTheme } from "../src/config/theme.ts"
@@ -288,6 +288,75 @@ describe("blueprint editor", () => {
     expect(closed).toBe(true)
     expect(readDoc(root, "circuit").entities).toHaveLength(before + 1)
     renderer.destroy()
+  })
+
+  describe("the file changed since the editor opened it", () => {
+    /** An open editor with one rectangle drawn in it and not saved yet. */
+    async function drawing(root: string) {
+      const closed = { value: false }
+      const ui = await testRender(
+        <BlueprintEditor root={root} name="circuit" theme={theme} onClose={() => (closed.value = true)} />,
+        { width: 120, height: 30 },
+      )
+      await ui.flush()
+      const press = presser(ui.mockInput, ui.flush)
+      const rect = async () => {
+        await press("r")
+        await press("RETURN")
+        for (let i = 0; i < 3; i++) await press("ARROW_RIGHT")
+        await press("ARROW_DOWN")
+        await press("RETURN")
+      }
+      await rect()
+      return { ...ui, press, rect, closed }
+    }
+    const elsewhere = (root: string, ...ops: Op[]) =>
+      writeDoc(root, "circuit", applyOps(readDoc(root, "circuit"), ops).doc, "table")
+    const stroke: Op = { op: "add", entity: { type: "circle", c: [100, 100], r: 5 } }
+
+    test("saving keeps both drawings, and the next save builds on them", async () => {
+      const root = store()
+      const before = readDoc(root, "circuit").entities.length
+      const { renderer, press, rect, captureCharFrame } = await drawing(root)
+      elsewhere(root, stroke)
+      await press("w")
+      expect(captureCharFrame()).toContain("merged")
+      const added = () => readDoc(root, "circuit").entities.filter((entity) => /^e\d/.test(entity.id!))
+      expect(added().map((entity) => entity.type).sort()).toEqual(["circle", "rect"])
+      await rect()
+      await press("w")
+      expect(added().map((entity) => entity.type).sort()).toEqual(["circle", "rect", "rect"])
+      const ids = readDoc(root, "circuit").entities.map((entity) => entity.id)
+      expect(ids).toHaveLength(before + 3)
+      expect(new Set(ids).size).toBe(ids.length)
+      renderer.destroy()
+    })
+
+    test("closing keeps both too", async () => {
+      const root = store()
+      const { renderer, press, closed } = await drawing(root)
+      elsewhere(root, stroke)
+      await press("q")
+      expect(closed.value).toBe(true)
+      // By id: the lamp in the fixture has a circle of its own.
+      const added = readDoc(root, "circuit").entities.filter((entity) => /^e\d/.test(entity.id!))
+      expect(added.map((entity) => entity.type).sort()).toEqual(["circle", "rect"])
+      renderer.destroy()
+    })
+
+    test("a broken file is not overwritten, and a deleted one is saved again", async () => {
+      const root = store()
+      const { renderer, press, captureCharFrame } = await drawing(root)
+      const file = join(root, "circuit.blueprint.json")
+      writeFileSync(file, '{ "schema": 1, "entit')
+      await press("w")
+      expect(captureCharFrame()).toContain("1 unsaved")
+      expect(readFileSync(file, "utf8")).toBe('{ "schema": 1, "entit')
+      rmSync(file)
+      await press("w")
+      expect(readDoc(root, "circuit").entities.some((entity) => entity.type === "rect")).toBe(true)
+      renderer.destroy()
+    })
   })
 
   test("f without a paired cloud says how to pair instead of failing", async () => {

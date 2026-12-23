@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path"
 import type { Config } from "../config/config.ts"
 import { dataDir } from "../config/paths.ts"
+import { applyOps, type Op, type OpResult } from "./ops.ts"
 import { BlueprintError, emptyDoc, parseDoc, serialize, type BlueprintDoc } from "./schema.ts"
 
 const SUFFIX = ".blueprint.json"
@@ -163,6 +164,17 @@ export function docText(root: string, name: string): string | undefined {
 export function readOrCreate(root: string, name: string): BlueprintDoc {
   const safe = safeName(name)
   return exists(root, safe) ? readDoc(root, safe) : emptyDoc(safe)
+}
+
+/**
+ * The file as it is now, and what `ops` make of it. A tool calls this twice: before the
+ * permission prompt, so a batch that cannot apply never asks, and again after it, because
+ * somebody may have drawn while the prompt was open and writing the first result would
+ * delete that.
+ */
+export function planEdit(root: string, name: string, ops: readonly Op[]): OpResult & { before: BlueprintDoc } {
+  const before = readOrCreate(root, name)
+  return { before, ...applyOps(before, ops) }
 }
 
 export function writeDoc(root: string, name: string, doc: BlueprintDoc, message: string): string {

@@ -42,9 +42,10 @@ export class LiveDoc {
     const diff = diffDocs(this.doc, fresh)
     // Deleted and created again under the same name: ids start over, so ours mean nothing.
     if (fresh.id !== this.doc.id) this.mine = []
-    // An id that is gone, or now names another kind of shape, was taken over by a writer that
-    // saved an older copy. ponytail: the same kind of shape under a reused id still passes for
-    // ours; closing that means merging in the writers that hold a copy (the terminal editor).
+    // An id that is gone, or now names another kind of shape, is not our stroke any more. The
+    // terminal editor merges when it saves, and when both drew an `e7` its shape keeps the id
+    // and our stroke becomes `e7-b`. ponytail: the same kind of shape under that id still
+    // passes for ours, so a fist removes the editor's; follow the rename here if that happens.
     const lost = new Set(
       diff.entities
         .filter((change) => change.kind === "removed" || (change.kind === "modified" && change.before.type !== change.after.type))

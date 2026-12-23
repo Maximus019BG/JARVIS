@@ -1,9 +1,9 @@
 import { tool } from "ai"
 import { z } from "zod"
 import { ToolError, type ToolContext } from "../tools/context.ts"
-import { applyOps, type Op } from "./ops.ts"
+import type { Op } from "./ops.ts"
 import { serialize } from "./schema.ts"
-import { readOrCreate, safeName, writeDoc } from "./store.ts"
+import { planEdit, safeName, writeDoc } from "./store.ts"
 import { DOMAINS, searchSymbols, type SymbolDomain } from "./symbols/index.ts"
 
 /**
@@ -114,14 +114,21 @@ export const blueprintSymbolTool = (ctx: ToolContext, root: string) =>
       if (!effective) throw new ToolError("place needs at least one placement — pass `placements` or a flat `symbol` with `at`")
 
       const safe = safeName(name)
-      const doc = readOrCreate(root, safe)
-
       const ops: Op[] = effective.map((entry) => ({ op: "place" as const, ...entry }))
 
       // Apply before asking, exactly as `blueprint_edit` does: a placement that will not
       // apply should never reach the permission prompt, let alone the disk.
-      const { doc: next, summary } = applyOps(doc, ops)
+      const asked = planEdit(root, safe, ops)
       const what = `place ${effective.length} symbol${effective.length === 1 ? "" : "s"}`
+
+      await ctx.gate.check({
+        tool: "blueprint_symbol",
+        title: `${what} on ${safe}`,
+        detail: serialize(asked.doc),
+        subject: safe,
+      })
+
+      const { doc: next, summary } = planEdit(root, safe, ops)
 
       // Report the parts by ref and port count, not by coordinate. The whole point of
       // recording ports is that nobody has to copy them back out — `connect` takes the
@@ -134,13 +141,6 @@ export const blueprintSymbolTool = (ctx: ToolContext, root: string) =>
             ? `  — connect with ${part.ref}.1..${part.ref}.${part.ports.length}`
             : "  — no connection points"),
       )
-
-      await ctx.gate.check({
-        tool: "blueprint_symbol",
-        title: `${what} on ${safe}`,
-        detail: serialize(next),
-        subject: safe,
-      })
 
       const sha = writeDoc(root, safe, next, message ?? `${what}: ${summary}`)
       return [`${safe} ${sha} — ${what}`, "", ...report].join("\n")

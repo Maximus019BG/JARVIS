@@ -1,6 +1,6 @@
 # Pi vision
 
-Code: `tui/src/pi/`, `tui/assets/pi/` · Verified: 2026-12-23 @ e5f5fc6
+Code: `tui/src/pi/`, `tui/assets/pi/` · Verified: 2026-12-23 @ 559e750
 
 ## Purpose
 Turns a camera into hands, and hands into actions. It drives three features: drawing on a
@@ -250,7 +250,7 @@ Default label map (`DEFAULT_GESTURE_MAP`):
 - **`--runtime=node` is not wired.** The worker's error message suggests it, and `onnxSource` accepts a `runtime` option, but `runPi` never passes one and the CLI has no such flag.
 - **The agent and `jarvis pi` must share a store**: same user, data folder and `blueprint.workspace`/`blueprint.dir`. Otherwise there is no edit to follow.
 - **Reading then writing is not a lock** (`ponytail:` in `live-doc.ts`). An edit that lands in the few milliseconds between `commit`'s read and its write is lost, and may be missing from the store's git history too, because the other process then stages our version of the file.
-- **Writers that hold a copy still overwrite strokes.** The terminal editor saves the document it opened, and `blueprint_edit` under an `ask` rule saves the one it read before the prompt. Strokes drawn in between are lost from the file (they stay in git history). A fist never removes a shape of another kind that took over a lost stroke's id.
+- **Writers that hold a copy merge or start over, so strokes stay.** The terminal editor merges what it opened, what it drew and the file as it is now (`merge3`). `blueprint_edit`, `blueprint_symbol` and `blueprint_thread` apply their ops again to the file as it is after the permission prompt. When the editor and the table both drew a new shape under one id, the editor's keeps it and the stroke becomes `<id>-b`, which a fist no longer finds. If both shapes are of the same kind, a fist removes the editor's shape instead (`ponytail:` in `live-doc.ts`); a shape of another kind is never removed.
 - **`pinchExit` must be greater than `pinchEnter`.** `runPi` refuses to start otherwise, because without hysteresis the pen flickers.
 - **Calibration is tied to the camera resolution.** Changing `--width`/`--height` means recalibrating.
 - **The kiosk unit hard-codes** `XDG_RUNTIME_DIR=/run/user/1000` (it assumes the first user's uid) and port 7331.

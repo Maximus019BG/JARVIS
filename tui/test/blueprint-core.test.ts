@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { bbox, flatten, rotate, transform, translate } from "../src/blueprint/geom.ts"
-import { applyOps, OpSchema } from "../src/blueprint/ops.ts"
+import { applyOps, OpSchema, type Op } from "../src/blueprint/ops.ts"
 import { autoView, renderBraille, renderCells } from "../src/blueprint/render-braille.ts"
 import { toSvg } from "../src/blueprint/render-svg.ts"
 import {
@@ -211,6 +211,14 @@ describe("applyOps", () => {
     expect(built.entities.map((entity) => entity.id)).toEqual(["r1-a", "r1-b"])
     // (0,0) pinned at the pivot; (10,0) swings 90° clockwise to (0,10) relative to it.
     expect(built.entities[0]).toMatchObject({ a: [40, 60], b: [40, 70] })
+  })
+
+  test("an id handed out after an explicit one is a new id", () => {
+    const line = (id?: string): Op => ({ op: "add", entity: { id, type: "line", a: [0, 0], b: [1, 1] } })
+    expect(withEntities(line("e1"), line()).entities.map((entity) => entity.id)).toEqual(["e1", "e2"])
+    // Taken for good, even when the shape is gone again before the next one arrives.
+    const reused = withEntities(line("e7-b"), { op: "delete", ids: ["e7-b"] }, line())
+    expect(reused.entities.map((entity) => entity.id)).toEqual(["e8"])
   })
 
   test("refuses an id that is already taken", () => {

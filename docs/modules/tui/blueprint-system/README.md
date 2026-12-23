@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-12-23 @ e5f5fc6
+Code: `tui/src/blueprint/` · Verified: 2026-12-23 @ 559e750
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit
@@ -159,7 +159,8 @@ used by `check.ts`), the `git` binary.
 | `tui/test/blueprint-merge.test.ts` | `diffDocs`, `merge3` (including parts). |
 | `tui/test/blueprint-fit.test.ts` | `simplify`, `fitStroke` classification, forced tools, snapping. |
 | `tui/test/blueprint-store.test.ts` | `safeName`, `readOrCreate`, the git store, `blueprintRoot`. |
-| `tui/test/blueprint-sync.test.ts` | `push`, `pull`, `status` against a fake server, including divergence. |
+| `tui/test/blueprint-sync.test.ts` | `push`, `pull`, `status` against a fake server, including divergence and strokes drawn during a request. |
+| `tui/test/blueprint-stale.test.ts` | Tool edits approved after somebody else changed the drawing. |
 | `tui/test/blueprint-ui.test.tsx` | The terminal editor (`tui/src/ui/components/blueprint-editor.tsx`) on top of this engine. |
 
 Run with `cd tui && bun test blueprint`.
