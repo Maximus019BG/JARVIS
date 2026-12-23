@@ -12,6 +12,7 @@ const HELP = `jarvis — terminal coding agent
 usage:
   jarvis                       start the interactive TUI
   jarvis run <prompt...>       run one prompt headlessly and print the result
+                               (exits 1 when the run fails; text after -- is always prompt)
   jarvis work [--root <dir>]   run automation agent jobs from the cloud in this directory
                                (tool calls that would ask are refused; -y approves them)
   jarvis trust [dir]           load this repo's jarvis.jsonc and .jarvis/ (plugins, tools, …)
@@ -36,6 +37,9 @@ pi options:
   --replay <file>              NDJSON capture to replay
   --port <n>                   projector server port (default 7331)
   --width/--height/--fps       camera format (default 640x480@30)
+
+run options:
+  --json                       print one JSON object: ok, text, error, usage, tools, …
 
 options:
   -m, --model <provider/model> override the model
@@ -70,6 +74,11 @@ export function parseArgs(argv: string[]): Flags {
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
+    // Everything after it is text, `-y` included. The marker stays in for `runArgs` to find.
+    if (arg === "--") {
+      flags.rest.push(...argv.slice(i))
+      break
+    }
     const key = takesValue[arg]
     if (key) {
       const value = argv[++i]
@@ -82,6 +91,24 @@ export function parseArgs(argv: string[]): Flags {
     else flags.rest.push(arg)
   }
   return flags
+}
+
+/** Splits what follows `jarvis run` into its own options and the prompt. */
+export function runArgs(args: string[]): { json: boolean; prompt: string } {
+  const end = args.indexOf("--")
+  const words = end === -1 ? args : args.slice(0, end)
+  // A quoted prompt may well start with dashes; an option never has a space in it.
+  const isOption = (word: string) => /^--\S+$/.test(word)
+  const unknown = words.find((word) => isOption(word) && word !== "--json")
+  if (unknown) throw new Error(`unknown option ${unknown} — put -- before the prompt if it is part of the text`)
+  const prompt = [...words.filter((word) => !isOption(word)), ...(end === -1 ? [] : args.slice(end + 1))]
+  return { json: words.includes("--json"), prompt: prompt.join(" ") }
+}
+
+/** `run --json` promises JSON on stdout even when it fails before there is a run to report on. */
+const wantsJson = (argv: string[]) => {
+  const options = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv
+  return options.includes("run") && options.includes("--json")
 }
 
 async function main() {
@@ -185,19 +212,25 @@ async function main() {
       return
     }
     case "run": {
-      const { runHeadless } = await import("./cli/headless.ts")
+      const { json, prompt } = runArgs(args)
+      // Plugins and custom tools run in this process, and stdout is for the report alone.
+      if (json) console.log = console.info = console.debug = console.error
+      const { jsonReport, runHeadless } = await import("./cli/headless.ts")
       const { trustNotice } = await import("./config/discover.ts")
       const notice = trustNotice()
       if (notice) process.stderr.write(`${notice}\n`)
-      await runHeadless({
+      const result = await runHeadless({
         config,
-        prompt: args.join(" "),
+        prompt,
+        json,
         model: flags.model,
         agent: flags.agent,
         yes: flags.yes,
         session: flags.session,
         resume: flags.continue,
       })
+      if (json) process.stdout.write(`${jsonReport(result)}\n`)
+      if (result.error || result.interrupted) process.exitCode = 1
       return
     }
     case "work": {
@@ -229,7 +262,11 @@ async function main() {
 if (import.meta.main) {
   main().catch((error) => {
     const known = error instanceof ConfigError || error instanceof ProviderError
-    process.stderr.write(`jarvis: ${known || error instanceof Error ? error.message : String(error)}\n`)
+    const message: string = known || error instanceof Error ? error.message : String(error)
+    process.stderr.write(`jarvis: ${message}\n`)
+    if (wantsJson(process.argv.slice(2))) {
+      process.stdout.write(`${JSON.stringify({ ok: false, text: "", error: message, tools: [] })}\n`)
+    }
     process.exit(1)
   })
 }

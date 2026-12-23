@@ -1,6 +1,7 @@
 import { generateText, type ModelMessage } from "ai"
 import type { Config } from "../config/config.ts"
-import { appendCompact, lastTurnStart, type Session } from "./session.ts"
+import type { RunResult } from "./agent.ts"
+import { appendCompact, appendMessages, lastTurnStart, type Session } from "./session.ts"
 import { defaultModelID, resolveModel } from "./provider.ts"
 
 /**
@@ -93,9 +94,55 @@ export async function generateTitle(config: Config, messages: ModelMessage[]): P
   return text.trim().split("\n")[0]?.slice(0, 72) ?? ""
 }
 
-/** Provider errors that mean "the history no longer fits", which compaction can fix. */
-const OVERFLOW = /context|too many tokens|maximum.*(context|length)|prompt is too long|reduce the length/i
+/**
+ * Provider errors that mean "the history no longer fits", which compaction can fix. Not
+ * "context deadline exceeded" or "context canceled": those are a Go gateway timing out.
+ */
+const OVERFLOW = /context(?! (?:deadline|cancell?ed))|too many tokens|maximum.*(context|length)|prompt is too long|reduce the length/i
 
 export function isOverflow(error: unknown): boolean {
   return OVERFLOW.test(error instanceof Error ? error.message : String(error))
+}
+
+/**
+ * Runs a turn, and when the history does not fit, compacts once and runs it once more.
+ *
+ * The failure arrives thrown when the first request never got going, and as `result.error`
+ * once the provider has answered. In the second case the finished steps are saved first: the
+ * retry then carries on after them, instead of running their tools again.
+ *
+ * `attempt` must read `session.messages` when called, so the retry sends the shorter history.
+ * `compact` says whether it worked. If not, the original failure stands.
+ */
+export async function withOverflowRetry(
+  session: Session,
+  signal: AbortSignal,
+  attempt: () => Promise<RunResult>,
+  compact: () => Promise<boolean>,
+): Promise<RunResult> {
+  let first: RunResult | undefined
+  let thrown: unknown
+  try {
+    first = await attempt()
+  } catch (error) {
+    thrown = error
+  }
+  const failure = first ? first.error : thrown
+  if (failure === undefined || signal.aborted || !isOverflow(failure)) {
+    if (first) return first
+    throw thrown
+  }
+  if (first) appendMessages(session, first.messages)
+  if (!(await compact())) {
+    if (first) return { ...first, messages: [] }
+    throw thrown
+  }
+  const second = await attempt()
+  if (!first) return second
+  const usage = {
+    input: first.usage.input + second.usage.input,
+    output: first.usage.output + second.usage.output,
+    cost: first.usage.cost + second.usage.cost,
+  }
+  return { ...second, text: first.text + second.text, usage }
 }

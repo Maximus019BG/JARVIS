@@ -46,6 +46,23 @@ jarvis config                show config files, agents, tools, skills and plugin
 -v, --version                show the version
 ```
 
+### `jarvis run` in scripts
+
+`jarvis run` exits with 1 when the run fails or is interrupted, and 0 otherwise. It used to exit
+with 0 after most provider errors, so a script that relied on that will now see the failure.
+
+`--json` prints one object on stdout and nothing else; tool traces and errors stay on stderr:
+
+```
+$ jarvis run --json "what does this repo do?"
+{"ok":true,"text":"…","sessionId":"…","model":"…","usage":{"input":5120,"output":210,"cost":0.01},
+ "durationMs":8400,"tools":[{"name":"read","input":{"filePath":"README.md"},"failed":false,"refused":false}]}
+```
+
+It is one line in reality. A failed run has `"ok":false` and an `error`. `cost` is left out when
+the price is unknown, and does not include subagents. An unknown option that starts with `--`
+stops the run; put `--` before a prompt that contains one: `jarvis run --json -- explain --force`.
+
 ## The `.jarvis` directory
 
 `jarvis init` scaffolds one, with a working example of every extension point:
