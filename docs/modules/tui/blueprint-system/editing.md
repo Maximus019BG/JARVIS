@@ -1,6 +1,6 @@
 # Blueprint editing
 
-Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,pick,tools,symbol-tool,thread,thread-tool}.ts` · Verified: 2026-12-22 @ e96c7ff
+Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arrange,autowire,route,labels,merge,fit,check,pick,tools,symbol-tool,thread,thread-tool}.ts` · Verified: 2026-12-23 @ 559e750
 
 ## Ops
 
@@ -8,7 +8,7 @@ Part of [Blueprint system](README.md). Code: `tui/src/blueprint/{ops,place,arran
 
 | `op` | Fields | Effect |
 |---|---|---|
-| `add` | `entity` | Adds one entity. Allocates `e<n>` unless `entity.id` is given (must be unused). Layer defaults to the first layer. |
+| `add` | `entity` | Adds one entity. Allocates `e<n>` unless `entity.id` is given (must be unused; an explicit `e7` moves the counter past 7). Layer defaults to the first layer. |
 | `update` | `id`, `patch` | Merges `patch` into the entity and re-validates. `patch` cannot change `type`; that is a delete plus an add. |
 | `delete` | `ids` | Removes entities. Also drops parts with no entities left and nets whose wire or part is gone. |
 | `move` | `ids`, `by: [dx, dy]` | Translates. A part moves its `at` and `ports` too, but only if *all* its entities are selected. |
@@ -160,7 +160,7 @@ using `canonicalEntity` to decide "changed".
 | Case | Result |
 |---|---|
 | Only one side changed an entity | That side's version. |
-| Both changed it differently | Ours keeps the id; theirs is added as `<id>-b`. A `both-modified` conflict if the base had it, otherwise just a rename (both sides added with the same new id). |
+| Both changed it differently | Ours keeps the id; theirs is added as `<id>-b`. A `both-modified` conflict if the base had it, otherwise just a rename (both sides added with the same new id). If `<id>-b` is taken, another `-b` is added. |
 | Deleted on one side, edited on the other | The edit is kept, with a conflict. |
 | Deleted on one side, untouched on the other | Deleted. |
 
@@ -168,6 +168,11 @@ Then: layers merge with ours winning (a layer is presentation, not worth a confl
 a missing layer move to the first layer; `viewBox` becomes the union of both; parts are unioned by
 ref and dropped if their entities did not survive; nets are unioned by their port pair (not their
 id), follow renamed wires, and are renumbered `n1…`; `seq` goes past both sides.
+
+Used by cloud sync, and by the terminal editor when the file changed after it was opened: the editor
+is `ours`, the file on disk is `theirs`. The op journal is not replayed on the newer file, because its
+ids belong to the file as it was opened. An unchanged file is written without a merge, because the
+merge joins both sheets and would undo making one smaller.
 
 `merge3` never drops geometry. A drawing with an extra line is quick to fix; a missing line is not.
 
@@ -222,10 +227,15 @@ never as a pass. Formulas come from `tui/src/engineering/formulas.ts` → `evalu
 Built in `tools.ts` and `symbol-tool.ts`, each a factory `(ctx: ToolContext, root: string)`.
 `blueprintTools` returns all six, keyed by name. Every name goes through `store.ts` → `safeName`.
 
+The three drawing tools (`blueprint_edit`, `blueprint_symbol`, `blueprint_thread`) call `store.ts` →
+`planEdit` twice: before the prompt, so ops that cannot apply never ask, and again after it, on the
+file as it is by then. An edit made elsewhere while the prompt was open is kept. If the ops no longer
+apply (their shape was deleted meanwhile), the tool fails and writes nothing.
+
 | Tool | Parameters | Behaviour |
 |---|---|---|
 | `blueprint` | `action`: `list` \| `create` \| `info` \| `history` \| `delete`; `name?`; `units?`, `viewBox?` (create only) | `list` shows entity and layer counts and the last commit. `create` fails if it exists. `info` lists layers and every entity id. `history` lists up to 20 commits. `delete` removes the file with a git commit. |
-| `blueprint_edit` | `name`, `ops` (≥ 1 `Op`), `message?`, `view?` | `readOrCreate`, `applyOps`, permission prompt (detail is the full serialized result), `writeDoc`. Returns the sha, summary, added/removed ids, warnings first, then a 76×22 braille preview. Creates the blueprint if missing. |
+| `blueprint_edit` | `name`, `ops` (≥ 1 `Op`), `message?`, `view?` | `planEdit`, permission prompt (detail is the full serialized result), `planEdit` again, `writeDoc`. Returns the sha, summary, added/removed ids, warnings first, then a 76×22 braille preview. Creates the blueprint if missing. |
 | `blueprint_view` | `name`, `format`: `braille` (default) \| `svg` \| `json`; `view?`, `layers?`, `at?` (commit sha) | Read-only. `json` is the exact `serialize` output, including `parts` and `nets`. |
 | `blueprint_symbol` | `action`: `list` \| `place`; `name?`, `domain?`, `query?`, `placements?` (array of `{ symbol, at, rotate?, scale?, layer?, label?, labelOffset? }`), the same fields flat at top level, `message?` | `list` prints qualified names, port counts, descriptions, standards. `place` turns each placement into a `place` op, applies, prompts, commits, and reports each part's ref and `REF.1..REF.n` port range. A single flat placement is accepted because some providers flatten the array. |
 | `blueprint_thread` | `name`, `view` (`front` \| `side`), the `thread` op's fields, `message?` | Applies one `thread` op, prompts, commits, and reports the label and the ids. The same op works inside `blueprint_edit`; the tool exists because a model asked for a thread looks for one by name. `view` is required so that a cut view cannot be forgotten; a `side` view needs `depth` (then it points down) or `to`. |

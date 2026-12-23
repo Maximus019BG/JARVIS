@@ -95,7 +95,8 @@ export async function push(root: string, name: string, given?: Credentials): Pro
   const parsed = BlueprintDocSchema.safeParse(diverged.serverDoc)
   if (!parsed.success) throw new BlueprintError("the server's version of this blueprint is not a valid document")
 
-  const merged = mergeWithServer(root, name, doc, parsed.data, diverged.serverParent)
+  // Read again: something may have been drawn while the request was out.
+  const merged = mergeWithServer(root, name, readDoc(root, name), parsed.data, diverged.serverParent)
   const message = [
     `merge ${diverged.serverHead}`,
     merged.conflicts.length > 0 ? `${merged.conflicts.length} conflict(s)` : undefined,
@@ -178,8 +179,6 @@ export async function pull(root: string, name: string, given?: Credentials): Pro
   const credentials = given ?? readCredentials()
   if (!credentials) throw new BlueprintError("this device is not paired — run `jarvis pair` first")
 
-  const doc = readDoc(root, name)
-  const local = history(root, name, 200)
   // The whole list, not `?since=`: after any previous pull our local head sha is one the
   // server has never seen, so `since` would be unknown anyway — and we need the full set
   // of server shas below to tell "we are simply behind" from "we both moved on".
@@ -187,7 +186,7 @@ export async function pull(root: string, name: string, given?: Credentials): Pro
   // a stored server version if a repo ever grows past that.
   const result = await call<PullResponse>(
     credentials,
-    `/api/blueprint/pull?blueprintId=${encodeURIComponent(doc.id)}`,
+    `/api/blueprint/pull?blueprintId=${encodeURIComponent(readDoc(root, name).id)}`,
   )
   if (!result.ok) throw new BlueprintError(`pull failed (${result.status}): ${JSON.stringify(result.body)}`)
   if (result.body.truncated) throw new BlueprintError("the server has more history than one pull can carry")
@@ -198,6 +197,10 @@ export async function pull(root: string, name: string, given?: Credentials): Pro
   const parsed = BlueprintDocSchema.safeParse(latest.doc)
   if (!parsed.success) throw new BlueprintError("the server sent a document that is not a valid blueprint")
 
+  // Only read now, after the answer: a copy held across the request would miss whatever was
+  // drawn meanwhile, and the fast-forward below would delete it.
+  const doc = readDoc(root, name)
+  const local = history(root, name, 200)
   if (serialize(parsed.data) === serialize(doc)) return { status: "up-to-date" }
 
   // If the server has our local head, everything local is already up there and we are
@@ -206,7 +209,10 @@ export async function pull(root: string, name: string, given?: Credentials): Pro
   const serverShas = new Set(result.body.commits.map((commit) => commit.sha))
   const localHead = local[0]?.sha
   if (localHead && !serverShas.has(localHead)) {
-    const merged = merge3(docAt(root, name, local.at(-1)!.sha), doc, parsed.data)
+    // The newest commit both sides have. From an older base, everything the server changed
+    // since looks like a second shape, and comes back as a copy.
+    const shared = local.find((commit) => serverShas.has(commit.sha)) ?? local.at(-1)!
+    const merged = merge3(docAt(root, name, shared.sha), doc, parsed.data)
     const sha = writeDoc(root, name, merged.doc, `merge server v${latest.version}`)
     return {
       status: "merged",

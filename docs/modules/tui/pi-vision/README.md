@@ -1,6 +1,6 @@
 # Pi vision
 
-Code: `tui/src/pi/`, `tui/assets/pi/` · Verified: 2026-10-16 @ 3a9c2d9
+Code: `tui/src/pi/`, `tui/assets/pi/` · Verified: 2026-12-23 @ 559e750
 
 ## Purpose
 Turns a camera into hands, and hands into actions. It drives three features: drawing on a
@@ -136,7 +136,13 @@ web app runs it.
 1. Starts `Bun.serve` on `port` (default 7331). It serves `projectorPage()` at `/` and `/projector`, and a WebSocket at `/live` that broadcasts `scene`/`stroke`/`cursor`/`tool`/`status`/`calibrate`/`calibrate-done`. Messages from the browser are ignored, so a kiosk that is compromised or confused cannot change the drawing.
 2. Picks a source: `onnxSource` (`rpicam`, or `webcam` → ffmpeg), `replaySource` (an NDJSON recording) or `scriptedSource` (a synthetic hand that draws a square, for testing without hardware).
 3. Calibration: `usableCalibration` loads `<dataDir>/calibration.json`. It is rejected when missing or when it was recorded at a different camera resolution, because a stale mapping draws in the wrong place without any error. `runCalibration` projects the four `TARGETS` (inset 15% from the sheet corners) and records each pen-down. `calibrate` then solves the homography (`homographyFrom`, Gauss-Jordan with pivoting) and reports the mean reprojection error. A warning is printed above 5 mm.
-4. Drawing: pen events are mapped through `applyHomography` to sheet coordinates. On pen-up, `fitStroke` (snapping to `endpointsOf(doc)`) produces an entity, which is committed with `applyOps` and `writeDoc`. Palette cycles through `TOOLS`, and a fist deletes the last entity.
+4. Drawing: pen events are mapped through `applyHomography` to sheet coordinates. On pen-up, `fitStroke` (snapping to `endpointsOf(doc)`) produces an entity, which goes to `LiveDoc.commit`. Palette cycles through `TOOLS`, and a fist calls `LiveDoc.undo`.
+5. Following the file (`live-doc.ts` → `LiveDoc`): the agent edits the same file from another process, so the document in memory is only the last version seen.
+   - `commit` and `undo` read the file again, apply their change to that version, then `writeDoc`. `undo` removes the newest entity drawn in this run that still exists; if there is none, the sheet says "nothing to undo".
+   - Once a second (`FOLLOW_MS`), and only while the pen is up, `runPi` calls `refresh`. If the text changed it sends the new scene, with the added and modified entities marked `changed` for 2 s (`HIGHLIGHT_MS`). The page draws those in yellow.
+   - A file that does not parse, or a git store that stays locked, never stops the daemon (`guarded`): the reason goes on the sheet, and the next check tries again. A stroke finished while the file is broken is not saved.
+   - A deleted blueprint stays on the table, and the next stroke saves it again.
+   - If the sheet size (`viewBox`) changes, the sheet says to recalibrate after every change until `jarvis pi` restarts, because the homography was made for the old size.
 
 `projector-page.ts` returns one self-contained HTML page with no imports. The daemon flattens
 geometry to polylines (`sceneOf`), so the page does no geometry of its own. An earlier version
@@ -156,6 +162,7 @@ stored the credentials and `jarvis pi calibrate` stored the calibration.
 | File | Responsibility |
 |---|---|
 | `tui/src/pi/index.ts` | `runPi` daemon: projector server, source choice, calibration flow, gesture → stroke → blueprint commit; exports `TOOLS`, `endpointsOf` (used by the TUI blueprint editor) |
+| `tui/src/pi/live-doc.ts` | `LiveDoc`: the projected document kept in step with its file: `refresh`, `commit`, `undo` |
 | `tui/src/pi/hand-source.ts` | `HandSource` seam; `onnxSource`, `remoteSource`, `replaySource`, `scriptedSource`, `syntheticHand`; `ticketFor`, `assertSecureUrl`, `Fatal`; `DEFAULT_CAMERA` |
 | `tui/src/pi/camera.ts` | Shared MJPEG webcam feed: `cameraCommands`, `openFeed`, `snapshot`, `splitJpegs`, `setCameraOverride`, `onCameraNotice`, `noCameraTool`, `REMOTE_CAMERA` |
 | `tui/src/pi/ffmpeg.ts` | `ffmpegBinary`, `ffmpegAsset`, `fetchFfmpeg`: pinned, sha256-checked static ffmpeg in `<dataDir>/bin` |
@@ -219,7 +226,7 @@ Default label map (`DEFAULT_GESTURE_MAP`):
 | Gesture classifier (optional, local path) | `<dataDir>/models/hand_gesture.onnx` + `hand_gesture.json` |
 | Calibration | `<dataDir>/calibration.json` (`calibrationPath`), zod-validated |
 | Fetched ffmpeg | `<dataDir>/bin/ffmpeg` (`bundledFfmpeg`) |
-| Drawings | Blueprint store, via `tui/src/blueprint/store.ts` (`writeDoc`) |
+| Drawings | Blueprint store, via `live-doc.ts` and `tui/src/blueprint/store.ts` (`writeDoc`) |
 | In memory | Shared camera `shared` + `capturing` set (`camera.ts`); ticket cache `tickets` (`hand-source.ts`) |
 
 `<dataDir>` is `$XDG_DATA_HOME/jarvis` or `~/.local/share/jarvis` (`tui/src/config/paths.ts`).
@@ -241,6 +248,9 @@ Default label map (`DEFAULT_GESTURE_MAP`):
 - **Mirroring differs by path.** The remote feed is flipped horizontally (`hflip` in `cameraCommands`), so `motion` swipes are in mirrored image space. The local worker's `cameraCommand` does not flip, and the homography absorbs the orientation.
 - **Config keys the CLI overrides.** `jarvis pi` always passes `port` and `camera`, using its own defaults when flags are absent, so `blueprint.pi.port` and `blueprint.pi.camera` in config have no effect. `blueprint.pi.sketch` is read nowhere: the CLI hard-codes `"sketch"`.
 - **`--runtime=node` is not wired.** The worker's error message suggests it, and `onnxSource` accepts a `runtime` option, but `runPi` never passes one and the CLI has no such flag.
+- **The agent and `jarvis pi` must share a store**: same user, data folder and `blueprint.workspace`/`blueprint.dir`. Otherwise there is no edit to follow.
+- **Reading then writing is not a lock** (`ponytail:` in `live-doc.ts`). An edit that lands in the few milliseconds between `commit`'s read and its write is lost, and may be missing from the store's git history too, because the other process then stages our version of the file.
+- **Writers that hold a copy merge or start over, so strokes stay.** The terminal editor merges what it opened, what it drew and the file as it is now (`merge3`). `blueprint_edit`, `blueprint_symbol` and `blueprint_thread` apply their ops again to the file as it is after the permission prompt. When the editor and the table both drew a new shape under one id, the editor's keeps it and the stroke becomes `<id>-b`, which a fist no longer finds. If both shapes are of the same kind, a fist removes the editor's shape instead (`ponytail:` in `live-doc.ts`); a shape of another kind is never removed.
 - **`pinchExit` must be greater than `pinchEnter`.** `runPi` refuses to start otherwise, because without hysteresis the pen flickers.
 - **Calibration is tied to the camera resolution.** Changing `--width`/`--height` means recalibrating.
 - **The kiosk unit hard-codes** `XDG_RUNTIME_DIR=/run/user/1000` (it assumes the first user's uid) and port 7331.
@@ -265,6 +275,7 @@ Default label map (`DEFAULT_GESTURE_MAP`):
 | `tui/test/pi-track.test.ts` | `createTracker` with a fake `Ort`: two hands, dropped hand, stable ordering, re-detect |
 | `tui/test/pi-gestures.test.ts` | `gestures.ts` geometry and `GestureReader`; `calibration.ts`; `lostFrames`; `oneEuro` |
 | `tui/test/pi-pipeline.test.ts` | `scriptedSource` → `GestureReader` → `fitStroke` end to end; calibration round trip; `missingModels` |
+| `tui/test/pi-live-doc.test.ts` | `LiveDoc`: outside edits kept, own-stroke undo, broken, deleted and locked files; `runPi` end to end with a circle added mid-stroke |
 | `tui/test/pi-remote.test.ts` | `splitJpegs`; `remoteSource` against a local server: https rule, stale answers, ticket refresh, two hands, legacy `roi`, revoked device |
 | `tui/test/pi-camera.test.ts` | `cameraCommands` per platform and override; `parseDshowCameras` |
 | `tui/test/gesture-commands.test.ts` | `GestureCommands` hold, re-arm, motion cooldown |

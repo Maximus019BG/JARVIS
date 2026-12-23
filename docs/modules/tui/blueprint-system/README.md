@@ -1,6 +1,6 @@
 # Blueprint system
 
-Code: `tui/src/blueprint/` · Verified: 2026-12-22 @ 6d37c96
+Code: `tui/src/blueprint/` · Verified: 2026-12-23 @ 559e750
 
 ## Purpose
 The engine behind 2D technical drawings ("blueprints"): the document format, every edit
@@ -64,7 +64,7 @@ app compile it through the `@blueprint/*` alias (see [web/blueprints](../../web/
 | `tui/src/blueprint/pick.ts` | Selection geometry: `hitTest`, `entitiesWithin`, `gridStep`. |
 | `tui/src/blueprint/fit.ts` | `fitStroke`: turns a hand-drawn stroke into one clean entity (smooth, simplify, classify, snap). |
 | `tui/src/blueprint/check.ts` | `checkDoc` and `formatReport`: geometry and connectivity checks, plus electrical, building and IoT rules read from `REF \| key=value` annotations. |
-| `tui/src/blueprint/store.ts` | The git-backed store: `safeName`, `readDoc`, `readOrCreate`, `writeDoc`, `deleteDoc`, `history`, `docAt`, `listBlueprints`. Also exports `git` and `gitOrThrow` for `tui/src/code/`. |
+| `tui/src/blueprint/store.ts` | The git-backed store: `safeName`, `readDoc`, `readOrCreate`, `writeDoc`, `deleteDoc`, `history`, `docAt`, `docText`, `listBlueprints`. Also exports `git` and `gitOrThrow` for `tui/src/code/`. |
 | `tui/src/blueprint/sync.ts` | `push`, `pull` and `status` against the web API. Exports `call`, the authenticated fetch helper other modules reuse. |
 | `tui/src/blueprint/credentials.ts` | Reads and writes the device pairing file (`credentials.json`, mode 0600). |
 | `tui/src/blueprint/tools.ts` | The agent tools `blueprint`, `blueprint_edit`, `blueprint_view`, `blueprint_check`, `blueprint_sync`, and `blueprintTools`, which also adds `blueprint_symbol` and `blueprint_thread`. |
@@ -159,7 +159,8 @@ used by `check.ts`), the `git` binary.
 | `tui/test/blueprint-merge.test.ts` | `diffDocs`, `merge3` (including parts). |
 | `tui/test/blueprint-fit.test.ts` | `simplify`, `fitStroke` classification, forced tools, snapping. |
 | `tui/test/blueprint-store.test.ts` | `safeName`, `readOrCreate`, the git store, `blueprintRoot`. |
-| `tui/test/blueprint-sync.test.ts` | `push`, `pull`, `status` against a fake server, including divergence. |
+| `tui/test/blueprint-sync.test.ts` | `push`, `pull`, `status` against a fake server, including divergence and strokes drawn during a request. |
+| `tui/test/blueprint-stale.test.ts` | Tool edits approved after somebody else changed the drawing. |
 | `tui/test/blueprint-ui.test.tsx` | The terminal editor (`tui/src/ui/components/blueprint-editor.tsx`) on top of this engine. |
 
 Run with `cd tui && bun test blueprint`.

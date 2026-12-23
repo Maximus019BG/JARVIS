@@ -26,6 +26,8 @@ class FakeCloud {
   versions: Version[] = []
   pushes = 0
   lastIdempotencyKey?: string
+  /** Runs once, while the client is waiting for its next answer. */
+  onRequest?: () => void
   readonly server: ReturnType<typeof Bun.serve>
 
   constructor() {
@@ -33,6 +35,9 @@ class FakeCloud {
       port: 0,
       fetch: async (request) => {
         const url = new URL(request.url)
+        const during = this.onRequest
+        this.onRequest = undefined
+        during?.()
 
         if (url.pathname === "/api/blueprint/push") {
           this.pushes += 1
@@ -234,6 +239,42 @@ describe("sync", () => {
     const result = await pull(root, "bracket", creds)
     expect(result.status).toBe("up-to-date")
     expect(serialize(readDoc(root, "bracket"))).toBe(before)
+  })
+
+  describe("a stroke drawn while the request is out", () => {
+    const circle: Op = { op: "add", entity: { type: "circle", c: [50, 50], r: 5 } }
+    const kinds = (name: string) => readDoc(root, name).entities.map((entity) => entity.type).sort()
+
+    /** A pushed drawing with one line in it, and a server that has since moved that line. */
+    async function behind(name: string) {
+      writeDoc(root, name, emptyDoc(name), "create")
+      writeDoc(root, name, applyOps(readDoc(root, name), [line([0, 0], [10, 0])]).doc, "line")
+      await push(root, name, creds)
+      const shared = readDoc(root, name)
+      const ahead = applyOps(shared, [{ op: "move", ids: ["e1"], by: [0, 25] }]).doc
+      cloud.seedForeign(ahead, `beef-${name}`, cloud.head(shared.id)!.sha)
+    }
+    const draw = (name: string) => () =>
+      void writeDoc(root, name, applyOps(readDoc(root, name), [circle]).doc, "stroke")
+
+    test("survives a pull that would have fast-forwarded", async () => {
+      await behind("pulled")
+      cloud.onRequest = draw("pulled")
+      const result = await pull(root, "pulled", creds)
+      expect(result.status).toBe("merged")
+      // One line, where the server put it: only the stroke is ours.
+      expect(kinds("pulled")).toEqual(["circle", "line"])
+      expect(readDoc(root, "pulled").entities.find((entity) => entity.id === "e1")).toMatchObject({ a: [0, 25] })
+    })
+
+    test("survives a push that has to merge", async () => {
+      await behind("pushed")
+      writeDoc(root, "pushed", applyOps(readDoc(root, "pushed"), [line([1, 1], [2, 2])]).doc, "ours")
+      cloud.onRequest = draw("pushed")
+      expect((await push(root, "pushed", creds)).status).toBe("merged")
+      expect(kinds("pushed")).toEqual(["circle", "line", "line"])
+      expect(serialize(cloud.head(readDoc(root, "pushed").id)!.doc)).toBe(serialize(readDoc(root, "pushed")))
+    })
   })
 
   test("push refuses when the device is not paired", async () => {

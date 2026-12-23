@@ -1,7 +1,7 @@
 # Blueprint data model
 
 Part of [Blueprint system](README.md). Code: `tui/src/blueprint/schema.ts`,
-`tui/src/blueprint/symbols/index.ts` · Verified: 2026-10-13 @ c292f2f
+`tui/src/blueprint/symbols/index.ts` · Verified: 2026-12-23 @ 559e750
 
 ## The document
 
@@ -57,7 +57,7 @@ Rules, and why:
 - **An id means the same entity forever.** `diffDocs` and `merge3` key on id. Reusing one would
   turn a delete plus an add into a "modification" and merge two unrelated entities.
 - `seq` is stored and only grows. `seqOf` returns the larger of `seq` and the highest `e<n>` in the
-  file, so a hand-added `e40` cannot collide. Deleting the highest entity does not free its number.
+  file, so a hand-added `e40` cannot collide. An explicit `e<n>` in an `add` moves the counter too, also within one batch. Deleting the highest entity does not free its number.
 - An `add` with an explicit `id` that already exists is an error. A silent duplicate would lose one
   entity in a three-way merge.
 - Part prefixes come from `place.ts` → `prefixFor(label, symbol, index)`: the label (or the symbol

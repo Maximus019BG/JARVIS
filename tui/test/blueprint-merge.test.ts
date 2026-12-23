@@ -182,6 +182,13 @@ describe("merge3", () => {
     expect(doc.entities.length).toBeGreaterThanOrEqual(Math.max(ours.entities.length, theirs.entities.length))
   })
 
+  test("a second conflict over the same shape gets an id of its own", () => {
+    const move = (doc: BlueprintDoc, by: [number, number]) => edit(doc, { op: "move", ids: ["e1"], by })
+    const once = merge3(base(), move(base(), [5, 0]), move(base(), [0, 9])).doc
+    const { doc } = merge3(once, move(once, [1, 0]), move(once, [0, 1]))
+    expect(doc.entities.map((entity) => entity.id).sort()).toEqual(["e1", "e1-b", "e1-b-b", "e2"])
+  })
+
   test("unions the sheet so nothing lands off-page", () => {
     const start = base()
     const ours = edit(start, { op: "setView", viewBox: [0, 0, 100, 100] })

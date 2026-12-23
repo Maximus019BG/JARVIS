@@ -274,7 +274,10 @@ function runOps(doc: BlueprintDoc, ops: readonly Op[]): OpResult {
         if (entity.id && next.entities.some((existing) => existing.id === entity.id)) {
           throw new BlueprintError(`entity id already taken: ${entity.id}`)
         }
-        next.entities = [...next.entities, { ...entity, id: entity.id ?? `e${++seq}`, layer }]
+        const added = { ...entity, id: entity.id ?? `e${++seq}`, layer }
+        next.entities = [...next.entities, added]
+        // An explicit `e7` uses up 7 as well, or a later `add` in this batch is handed it again.
+        seq = seqOf({ seq, entities: [added] })
         bump(`add ${entity.type}`)
         break
       }

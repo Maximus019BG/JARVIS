@@ -1,6 +1,6 @@
 # Blueprints
 
-Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-22 @ e96c7ff
+Modules: [tui/blueprint-system](../modules/tui/blueprint-system/README.md), [web/blueprints](../modules/web/blueprints/README.md) · Verified: 2026-12-23 @ 559e750
 
 ## Who and why
 A blueprint is a 2D technical drawing: a wiring schematic, a floor plan or an IoT board layout.
@@ -20,10 +20,13 @@ syncs it with the web, so the same drawing can be edited at the desk, on the Pi 
    The screen shows `applyOps(saved doc, journal)`. `u` undoes, `ctrl+r` redoes, `w` saves.
    Closing with `esc` or `q` also saves, so a stroke on screen is never thrown away silently.
 3. Saving calls `writeDoc`: it writes `<name>.blueprint.json`, then makes one git commit,
-   `<name>: edit <name> in the terminal`. A save with no change makes no commit.
+   `<name>: edit <name> in the terminal`. A save with no change makes no commit. If the file changed
+   since the editor opened it (a stroke on the table, an edit by the agent), the save merges both
+   and the status line says so.
 4. The agent route works the same way. The `blueprint_edit`, `blueprint_symbol` and `blueprint_thread` tools apply
    the ops first, then ask for permission, then commit. A batch that fails never reaches the
-   prompt or the disk. See [agent turn and permissions](agent-turn-and-permissions.md).
+   prompt or the disk. After the approval the ops are applied to the file as it is by then, so
+   nothing drawn while the prompt was open is lost. See [agent turn and permissions](agent-turn-and-permissions.md).
 
 ### Draw in the browser
 1. On `/app/blueprints` the user creates a blueprint: a name, a sheet (A4, A3 or custom) and units.
@@ -73,7 +76,8 @@ give the same result twice, or the stored drawing would differ from the one the 
    merge commit, parented on the server head.
 6. **Pull** fetches the whole server history for the blueprint's id. If the server already has
    the local head, the device takes the server document (`pull server v<N>`). If not, the
-   device has unpushed work, so it merges against the oldest local commit (`merge server v<N>`).
+   device has unpushed work, so it merges (`merge server v<N>`) against the newest local commit the
+   server has, or else the oldest one. Something drawn during a push or pull is kept.
 
 ### History
 - Device side: every save is a git commit. The agent's `blueprint` tool lists the last 20
@@ -82,6 +86,11 @@ give the same result twice, or the stored drawing would differ from the one the 
   It shows one version, diffs two of them (by sha or `v<n>`), and restores one.
   Restore never rewrites history. It appends a copy of the old version as the new head
   (`restore v<n>`).
+
+### On the projected table
+`jarvis pi` projects one blueprint and follows its file. An edit by the agent on the same machine
+shows within about a second, and a hand-drawn stroke is added to the newest version of the file.
+See [hand gestures and drawing](hand-gestures-and-drawing.md).
 
 ## Business rules
 - **Names** are file names on every syncing device: `^[a-z0-9][a-z0-9-]{0,63}$`. The terminal
@@ -155,6 +164,9 @@ missing depth guessed; more views mean fewer guesses. Nothing is saved.
 | Two writers take the same version number | The loser's insert hits `blueprint_version_version_unique`; push gets a 500 | Push again. |
 | Pull history over 200 versions | `the server has more history than one pull can carry` | No fix in code today. |
 | Old web-editor format | Loaded as a `px` document with `legacy: true` | The next save stores the converted document; the original stays in history. |
+| The file changed while a permission prompt was open, and the shape to edit is gone | The tool fails with `no such entity` and writes nothing | The agent reads the drawing again and retries. |
+| Terminal save when the file does not parse | The reason on the status line; the file is left alone and the editor stays open | Fix the file and save, or undo everything to leave. |
+| Merge conflict in the terminal editor | The status line names the shape; the other version is kept as `<id>-b` | Delete the copy you don't want and save. |
 | Merge conflict | The tool reply lists conflicts and renames such as `e1 → e1-b` | Delete the copy you don't want and save. |
 
 **Known issue: false conflicts after a merge or a pull.** The commits a device makes by merging

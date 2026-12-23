@@ -2,7 +2,7 @@ import { tool } from "ai"
 import { z } from "zod"
 import type { ToolContext } from "../tools/context.ts"
 import { checkDoc, formatReport } from "./check.ts"
-import { applyOps, OpSchema } from "./ops.ts"
+import { OpSchema } from "./ops.ts"
 import { blueprintSymbolTool } from "./symbol-tool.ts"
 import { blueprintThreadTool } from "./thread-tool.ts"
 import { diffDocs, summarise } from "./diff.ts"
@@ -18,8 +18,8 @@ import {
   exists,
   history,
   listBlueprints,
+  planEdit,
   readDoc,
-  readOrCreate,
   safeName,
   writeDoc,
 } from "./store.ts"
@@ -156,18 +156,18 @@ export const blueprintEditTool = (ctx: ToolContext, root: string) =>
     }),
     execute: async ({ name, ops, message, view: region }) => {
       const safe = safeName(name)
-      const doc = readOrCreate(root, safe)
       // Apply first: an op set that will not apply should never reach the permission
       // prompt, let alone the disk.
-      const { doc: next, summary, warnings } = applyOps(doc, ops)
+      const asked = planEdit(root, safe, ops)
 
       await ctx.gate.check({
         tool: "blueprint_edit",
-        title: `edit blueprint ${safe} — ${summary}`,
-        detail: serialize(next),
+        title: `edit blueprint ${safe} — ${asked.summary}`,
+        detail: serialize(asked.doc),
         subject: safe,
       })
 
+      const { before: doc, doc: next, summary, warnings } = planEdit(root, safe, ops)
       const sha = writeDoc(root, safe, next, message ?? summary)
       // What the edit actually did to the drawing, which the re-render below does not say:
       // the same picture comes back whether one entity moved or twenty were replaced.

@@ -138,6 +138,7 @@ export function merge3(base: BlueprintDoc, ours: BlueprintDoc, theirs: Blueprint
   const conflicts: MergeConflict[] = []
   const renamed: { from: string; to: string }[] = []
   const entities: Entity[] = []
+  const taken = new Set([...ourEntities.keys(), ...theirEntities.keys()])
 
   for (const entity of ours.entities) {
     const id = entity.id!
@@ -171,15 +172,19 @@ export function merge3(base: BlueprintDoc, ours: BlueprintDoc, theirs: Blueprint
     }
 
     entities.push(entity)
-    entities.push({ ...remote, id: rename(id) })
-    renamed.push({ from: id, to: rename(id) })
+    // An earlier merge may have left an `e7-b` here already.
+    let aside = rename(id)
+    while (taken.has(aside)) aside = rename(aside)
+    taken.add(aside)
+    entities.push({ ...remote, id: aside })
+    renamed.push({ from: id, to: aside })
     // No base version means both sides *added* something and the counter handed out the
     // same id twice. Both entities are wanted; only the name had to give.
     if (original) {
       conflicts.push({
         id,
         kind: "both-modified",
-        note: `${id} was edited on both sides — the incoming version is kept as ${rename(id)}`,
+        note: `${id} was edited on both sides — the incoming version is kept as ${aside}`,
       })
     }
   }
